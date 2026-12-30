@@ -25,7 +25,7 @@ const pet: Pet = { name: "Tama" };
 You need Node.js 22.18, TypeScript 7.1 and `@typespec/compiler` 1.19, or newer versions of them.
 
 ```sh
-npm install --save-dev --save-exact typespec-content-mapper@alpha
+npm install --save-dev --save-exact typespec-content-mapper
 ```
 
 ```jsonc
@@ -150,7 +150,8 @@ npm test
 2. Merge the pull request. This stages the version on npm, and creates the tag and the GitHub release.
 3. Approve the staged version on npmjs.com with two-factor authentication. It is public from then on.
 
-Prereleases such as `0.1.0-alpha.0` get the dist-tag `alpha`, other versions get `latest`.
+Versions get the dist-tag `latest`. Once there is a stable version, prereleases such as `1.1.0-alpha.0`
+get `alpha` instead.
 
 ## License
 

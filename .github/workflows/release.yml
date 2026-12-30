@@ -38,11 +38,15 @@ jobs:
             echo "::notice::The version is still $version, nothing to release"
             exit 0
           fi
-          # 1.2.3-alpha.0 is published as "alpha", 1.2.3 as "latest"
-          case "$version" in
-            *-*) tag=${version#*-}; tag=${tag%%.*} ;;
-            *) tag=latest ;;
-          esac
+          # Prereleases are "latest" until there is a stable version, so that a plain `npm install`
+          # finds them. After that, 1.2.3-alpha.0 is published as "alpha".
+          tag=latest
+          stable=$(npm view typespec-content-mapper versions --json |
+            jq '[.] | flatten | any(contains("-") | not)')
+          if [[ "$version" = *-* && "$stable" = true ]]; then
+            tag=${version#*-}
+            tag=${tag%%.*}
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "dist-tag=$tag" >> "$GITHUB_OUTPUT"
 
