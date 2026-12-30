@@ -54,7 +54,13 @@
   },
   "peerDependencies": {
     "@typespec/compiler": "^1.19.0",
+    "@typespec/http": "^1.19.0",
     "typescript": ">=7.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@typespec/http": {
+      "optional": true
+    }
   },
   "typescript": {
     "contentMapper": {

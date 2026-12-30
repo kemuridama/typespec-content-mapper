@@ -70,6 +70,8 @@ Types describe the JSON representation of your API, so you can use them for the 
 | `namespace A { }`                              | `namespace A { }`                                        |
 | `/** */`, `@doc`                               | JSDoc                                                    |
 
+- `HttpPart<T>` of `@typespec/http` is the type of its content. `HttpPart<File>` is the global `File`,
+  which needs `"dom"` in `lib` or a package such as `@types/node`.
 - `@encode` and `@encodedName("application/json", …)` are applied.
 - Each `.tsp` file exports the types that it declares. A `namespace X;` at the top of a file is not
   part of the names.
