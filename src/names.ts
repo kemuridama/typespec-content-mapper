@@ -86,12 +86,18 @@ export function propertyKey(name: string): string {
   return IDENTIFIER.test(name) ? name : JSON.stringify(name);
 }
 
+export interface ImportedName {
+  name: string;
+  local: string;
+}
+
 /** The names in scope in one generated module. */
 export class ModuleNames {
   /** Names declared directly in each namespace, by namespace path. */
   readonly #scopes = new Map<string, Set<string>>();
   readonly #used = new Set<string>();
-  readonly #imports = new Map<string, Map<string, string>>();
+  /** Imported names by module specifier. */
+  readonly imports = new Map<string, ImportedName[]>();
 
   constructor(items: Item[]) {
     this.#declare(items, []);
@@ -117,13 +123,16 @@ export class ModuleNames {
     return name;
   }
 
-  /** The local name for `name` imported from `specifier`. */
-  import(specifier: string, name: string): string {
-    const names = this.#imports.get(specifier) ?? new Map<string, string>();
-    this.#imports.set(specifier, names);
-    const local = names.get(name) ?? this.unique(name);
-    names.set(name, local);
-    return local;
+  /** Imports `name` from `specifier`, unless it already is. */
+  import(specifier: string, name: string): ImportedName {
+    const names = this.imports.get(specifier) ?? [];
+    this.imports.set(specifier, names);
+    let imported = names.find((existing) => existing.name === name);
+    if (!imported) {
+      imported = { name, local: this.unique(tsName(name)) };
+      names.push(imported);
+    }
+    return imported;
   }
 
   /**
@@ -141,16 +150,5 @@ export class ModuleNames {
       if (!shadowed) return path.slice(depth).join(".");
     }
     return undefined;
-  }
-
-  importStatements(): string {
-    let text = "";
-    for (const [specifier, names] of this.#imports) {
-      const list = [...names].map(([name, local]) =>
-        name === local ? name : `${name} as ${local}`,
-      );
-      text += `import type { ${list.join(", ")} } from ${JSON.stringify(specifier)};\n`;
-    }
-    return text;
   }
 }

@@ -353,3 +353,48 @@ test("library types are expanded in place", async () => {
     "
   `);
 });
+
+test("@tsType", async () => {
+  const files = {
+    "main.tsp": `import "../../../lib/main.tsp"; import "./api/user.tsp"; import "./api/shared.tsp";`,
+    "api/shared.tsp": `
+      @TypeScript.tsType("Kind", "../lib/kind.ts") enum Kind { A: "a", B: "b" }
+      model Base { @TypeScript.tsType("default", "pkg") value: string; }
+    `,
+    "api/user.tsp": `
+      using TypeScript;
+      namespace Users;
+      @tsType("Kind[\\"x\\"] | Kind", "../lib/kind.ts") model Kind {}
+      model User extends Base {
+        kind: Kind;
+        @tsType("Lib.Kind[]", "#lib") lib: string;
+        @tsType("(a: Date) => void") handler?: string;
+      }
+    `,
+  };
+  expect(await renderFiles(files, "api/user.tsp")).toMatchInlineSnapshot(`
+    "export type Kind = Kind$1["x"] | Kind$1;
+    export interface User extends Base {
+      kind: Kind;
+      lib: Lib.Kind[];
+      handler?: ((a: Date) => void);
+    }
+    import type { Kind as Kind$1 } from "../lib/kind.ts";
+    import type { Base } from "./shared.tsp";
+    import type { Lib } from "#lib";
+    "
+  `);
+  expect(await renderFiles(files, "api/shared.tsp")).toMatchInlineSnapshot(`
+    "export type Kind = Kind$1;
+    export interface Base {
+      value: default_;
+    }
+    type Subset<A extends B, B> = A;
+    type Check = Subset<"a", \`\${Kind$1}\`>;
+    type Check$1 = Subset<"b", \`\${Kind$1}\`>;
+    type Check$2 = Subset<\`\${Kind$1}\`, "a" | "b">;
+    import type { Kind as Kind$1 } from "../lib/kind.ts";
+    import type { default as default_ } from "pkg";
+    "
+  `);
+});

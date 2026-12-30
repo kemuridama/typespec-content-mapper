@@ -6,11 +6,13 @@ import {
   getRelativePathFromDirectory,
   getSourceLocation,
   isNeverType,
+  isPathAbsolute,
   isStdNamespace,
   isTemplateDeclarationOrInstance,
   normalizePath,
   resolveEncodedEnumMemberValue,
   resolveEncodedName,
+  type DiagnosticTarget,
   type EncodeData,
   type Enum,
   type Model,
@@ -20,8 +22,15 @@ import {
   type Type,
   type Union,
 } from "@typespec/compiler";
-import { MappedCodeBuilder, stringIndexToPosition, type PositionEncoding } from "ts-content-mapper";
+import {
+  MappedCodeBuilder,
+  SpanMapFeature,
+  stringIndexToPosition,
+  type PositionEncoding,
+} from "ts-content-mapper";
 import { SyntaxKind, type IdentifierNode } from "./ast.ts";
+import { getTsType, type TsType } from "./decorators.ts";
+import { importedName, tokenizeExpression } from "./expression.ts";
 import {
   declarationPath,
   fileItems,
@@ -29,6 +38,7 @@ import {
   propertyKey,
   tsName,
   type DeclarationNode,
+  type ImportedName,
   type Item,
   type NamedType,
 } from "./names.ts";
@@ -48,12 +58,27 @@ const SCALARS = new Map([
   ["duration", "string"],
 ]);
 
+/**
+ * `@tsType` can put the same TypeScript name in several places of a `.tsp` file. Renaming would
+ * only reach some of them, so it is left to the type errors that follow.
+ */
+const TS_TYPE_FEATURES = SpanMapFeature.All & ~SpanMapFeature.Rename;
+
+/** A range of the `.tsp` text. */
+interface Span {
+  pos: number;
+  end: number;
+}
+
+/** Marks a part of generated type text that has an origin. Cannot occur in the text itself. */
+const MARK = { start: "\u0001", separator: "\u0002", end: "\u0003" };
+
 /** The parts of a model that end up in one object type. */
 interface ObjectShape {
   properties: ModelProperty[];
   /** Value type of additional properties. */
   additional?: Type;
-  /** A base model that is exported under its own name. */
+  /** A base model that has a name in the generated module. */
   base?: Model;
 }
 
@@ -89,6 +114,11 @@ class Renderer {
   readonly #recursive = new Map<Type, string>();
   /** Names of the aliases for exported types that a nested namespace hides. */
   readonly #hidden = new Map<Type, string>();
+  /** Origins of the text between marks, by their number. */
+  readonly #origins: Span[] = [];
+  /** Where imported names and module specifiers are written in `@tsType`. */
+  readonly #importOrigins = new Map<ImportedName | string, Span>();
+  readonly #checks: string[] = [];
 
   constructor(program: Program, file: string, encoding: PositionEncoding) {
     const script = program.sourceFiles.get(file)!;
@@ -104,10 +134,61 @@ class Renderer {
     this.#writeItems(this.#items, []);
     // Writing an alias can request more of them, which this loop also visits.
     for (const { name, text } of this.#aliases) {
-      this.builder.append(`type ${name} = ${text()};\n`);
+      this.#write(`type ${name} = ${text()};\n`);
     }
-    this.builder.append(this.#names.importStatements());
+    if (this.#checks.length > 0) {
+      const subset = this.#names.unique("Subset");
+      this.builder.append(`type ${subset}<A extends B, B> = A;\n`);
+      for (const check of this.#checks) {
+        this.#write(`type ${this.#names.unique("Check")} = ${subset}<${check}>;\n`);
+      }
+    }
+    this.#writeImports();
     this.builder.append("export {};\n");
+  }
+
+  /** Appends generated text, turning the marks in it into mappings. */
+  #write(text: string): void {
+    for (const part of text.split(MARK.start)) {
+      const [origin, marked, rest] = part.split(new RegExp(`[${MARK.separator}${MARK.end}]`));
+      if (marked === undefined || rest === undefined) {
+        this.builder.append(part);
+        continue;
+      }
+      this.#writeSpan(marked, this.#origins[Number(origin)]!);
+      this.builder.append(rest);
+    }
+  }
+
+  #writeSpan(text: string, { pos, end }: Span): void {
+    if (this.#source.slice(pos, end) === text) {
+      this.builder.appendVerbatim(pos, end, TS_TYPE_FEATURES);
+    } else {
+      this.builder.appendAtom(text, pos, end, TS_TYPE_FEATURES);
+    }
+  }
+
+  #mark(text: string, origin: Span | undefined): string {
+    if (!origin) return text;
+    let index = this.#origins.findIndex(({ pos, end }) => pos === origin.pos && end === origin.end);
+    if (index < 0) index = this.#origins.push(origin) - 1;
+    return `${MARK.start}${index}${MARK.separator}${text}${MARK.end}`;
+  }
+
+  #writeImports(): void {
+    const write = (text: string, key: ImportedName | string) =>
+      this.#write(this.#mark(text, this.#importOrigins.get(key)));
+    for (const [specifier, names] of this.#names.imports) {
+      this.builder.append("import type { ");
+      names.forEach((imported, i) => {
+        if (i > 0) this.builder.append(", ");
+        write(imported.name, imported);
+        if (imported.local !== imported.name) this.builder.append(` as ${imported.local}`);
+      });
+      this.builder.append(" } from ");
+      write(JSON.stringify(specifier), specifier);
+      this.builder.append(";\n");
+    }
   }
 
   #writeItems(items: Item[], scope: string[]): void {
@@ -128,7 +209,9 @@ class Renderer {
   #writeDeclaration(node: DeclarationNode, scope: string[], indent: string): void {
     const type = this.#program.checker.getTypeForNode(node) as NamedType;
     this.#writeDoc(type, indent);
-    if (type.kind === "Model" && !elementType(type)) {
+    const tsType = getTsType(this.#program, type);
+    if (tsType?.from !== undefined) this.#checkLiterals(type, tsType);
+    if (type.kind === "Model" && !tsType && !elementType(type)) {
       this.builder.append(`${indent}export interface `);
       this.#writeName(node.id, tsName(node.id.sv));
       this.#writeInterfaceBody(type, scope, indent);
@@ -136,23 +219,21 @@ class Renderer {
     }
     this.builder.append(`${indent}export type `);
     this.#writeName(node.id, tsName(node.id.sv));
-    this.builder.append(` = ${this.#definition(type, scope)};\n`);
+    this.#write(` = ${this.#definition(type, scope)};\n`);
   }
 
   #writeInterfaceBody(model: Model, scope: string[], indent: string): void {
     const shape = this.#objectShape(model, true);
-    if (shape.base) this.builder.append(` extends ${this.#text(shape.base, scope)}`);
+    if (shape.base) this.#write(` extends ${this.#baseName(shape.base, scope)}`);
     this.builder.append(" {\n");
     for (const property of shape.properties) {
       this.#writeDoc(property, `${indent}  `);
       this.builder.append(`${indent}  `);
       this.#writePropertyKey(property);
-      this.builder.append(
-        `${property.optional ? "?" : ""}: ${this.#propertyText(property, scope)};\n`,
-      );
+      this.#write(`${property.optional ? "?" : ""}: ${this.#propertyText(property, scope)};\n`);
     }
     if (shape.additional) {
-      this.builder.append(`${indent}  ${this.#indexSignature(shape, scope)};\n`);
+      this.#write(`${indent}  ${this.#indexSignature(shape, scope)};\n`);
     }
     this.builder.append(`${indent}}\n`);
   }
@@ -192,6 +273,8 @@ class Renderer {
 
   /** What `type` stands for, ignoring its own name. */
   #definition(type: Type, scope: string[]): string {
+    const tsType = getTsType(this.#program, type);
+    if (tsType) return this.#tsType(tsType);
     switch (type.kind) {
       case "Model":
       case "Union":
@@ -220,6 +303,98 @@ class Renderer {
         return type.name === "ErrorType" ? "any" : type.name;
       default:
         return "unknown";
+    }
+  }
+
+  /** The expression of `@tsType`, with its first name imported when it has a module. */
+  #tsType({ type, from, typeTarget, fromTarget }: TsType): string {
+    const origin = this.#stringOrigin(typeTarget, type);
+    const originOf = (index: number, length: number): Span | undefined =>
+      origin?.exact ? { pos: origin.pos + index, end: origin.pos + index + length } : origin;
+    const tokens = tokenizeExpression(type);
+    const first = from === undefined ? undefined : importedName(type);
+    let local = first?.text;
+    if (from !== undefined && first) {
+      const specifier = isPathAbsolute(from) ? this.#specifier(from) : from;
+      const imported = this.#names.import(specifier, first.text);
+      local = imported.local;
+      const nameOrigin = originOf(first.index, first.text.length);
+      const fromOrigin = fromTarget && this.#spanOf(fromTarget);
+      if (nameOrigin) this.#importOrigins.set(imported, nameOrigin);
+      if (fromOrigin) this.#importOrigins.set(specifier, fromOrigin);
+    }
+    const expression = tokens
+      .map(({ text, index, isName }) =>
+        this.#mark(isName && text === first?.text ? local! : text, originOf(index, text.length)),
+      )
+      .join("");
+    // Function and conditional types cannot be a member of a union as they are.
+    return tokens.some(({ text, isName }) => !isName && /=>|\?/.test(text))
+      ? `(${expression})`
+      : expression;
+  }
+
+  /** The span of `target` when it is in this file. */
+  #spanOf(target: DiagnosticTarget): Span | undefined {
+    const location = getSourceLocation(target);
+    if (!location || normalizePath(location.file.path) !== this.#file) return undefined;
+    return { pos: location.pos, end: location.end };
+  }
+
+  /** Like `#spanOf`, but narrowed to `text` when the string literal contains it as is. */
+  #stringOrigin(target: DiagnosticTarget, text: string): (Span & { exact: boolean }) | undefined {
+    const span = this.#spanOf(target);
+    if (!span) return undefined;
+    const offset = this.#source.slice(span.pos, span.end).indexOf(text);
+    if (offset < 0) return { ...span, exact: false };
+    const pos = span.pos + offset;
+    return { pos, end: pos + text.length, exact: true };
+  }
+
+  /**
+   * Requires an enum or a union of literals to have the same values as the TypeScript type.
+   * Comparing them as strings makes this work for TypeScript enums too.
+   */
+  #checkLiterals(type: NamedType, tsType: TsType): void {
+    const literals = this.#literals(type);
+    if (!literals) return;
+    const actual = `\`\${${this.#tsType(tsType)}}\``;
+    const expected = [...literals].map(([value, node]) => {
+      const text = JSON.stringify(value);
+      return { text, marked: this.#mark(text, node && this.#spanOf(node)) };
+    });
+    for (const { marked } of expected) this.#checks.push(`${marked}, ${actual}`);
+    const { id } = type.node as DeclarationNode;
+    // Not nested in the marks of the expression, which would put the error there.
+    const all = this.#mark(unmarked(actual), { pos: id.pos, end: id.end });
+    this.#checks.push(`${all}, ${unionOf(expected.map(({ text }) => text))}`);
+  }
+
+  /** The values of `type` as strings and where they are written, if it only has literal values. */
+  #literals(type: Type): Map<string, Type> | undefined {
+    switch (type.kind) {
+      case "String":
+      case "Boolean":
+        return new Map([[String(type.value), type]]);
+      case "Number":
+        return new Map([[type.valueAsString, type]]);
+      case "EnumMember": {
+        const value = resolveEncodedEnumMemberValue(this.#program, type, JSON_MIME_TYPE);
+        return new Map([[String(value), type]]);
+      }
+      case "Enum":
+      case "Union": {
+        const all = new Map<string, Type>();
+        const members = type.kind === "Enum" ? type.members : type.variants;
+        for (const member of members.values()) {
+          const literals = this.#literals(member.kind === "UnionVariant" ? member.type : member);
+          if (!literals) return undefined;
+          for (const value of literals.keys()) all.set(value, member);
+        }
+        return all;
+      }
+      default:
+        return undefined;
     }
   }
 
@@ -256,7 +431,8 @@ class Renderer {
         `${this.#propertyKey(property)}${property.optional ? "?" : ""}: ${this.#propertyText(property, scope)}`,
     );
     if (shape.additional) members.push(this.#indexSignature(shape, scope));
-    return members.length > 0 ? `{ ${members.join("; ")} }` : "{}";
+    const text = members.length > 0 ? `{ ${members.join("; ")} }` : "{}";
+    return shape.base ? `${this.#baseName(shape.base, scope)} & ${text}` : text;
   }
 
   #objectShape(model: Model, allowBase: boolean): ObjectShape {
@@ -264,8 +440,9 @@ class Renderer {
     const chain = [model];
     let base = model.baseModel;
     const isKept = (candidate: Model) =>
+      getTsType(this.#program, candidate) !== undefined ||
       // An index signature has to cover inherited properties too, so those models are flattened.
-      allowBase && !additional && this.#isExported(candidate);
+      (allowBase && !additional && this.#isExported(candidate));
     while (base && !isKept(base)) {
       chain.unshift(base);
       base = base.baseModel;
@@ -280,6 +457,15 @@ class Renderer {
       ...(additional && { additional }),
       ...(base && { base }),
     };
+  }
+
+  /** An interface can only extend a name, not any other expression. */
+  #baseName(base: Model, scope: string[]): string {
+    if (this.#isExported(base)) return this.#reference(base, scope);
+    return (
+      this.#hidden.get(base) ??
+      this.#alias(this.#hidden, base, tsName(base.name || "Base"), () => this.#definition(base, []))
+    );
   }
 
   /** TypeScript requires the index signature to accept the declared properties as well. */
@@ -310,6 +496,8 @@ class Renderer {
   }
 
   #scalar(scalar: Scalar, scope: string[]): string {
+    const mapped = this.#mappedScalar(scalar);
+    if (mapped) return this.#text(mapped, scope);
     for (let current: Scalar | undefined = scalar; current; current = current.baseScalar) {
       const encode = getEncode(this.#program, current);
       if (encode) return this.#text(encode.type, scope);
@@ -317,6 +505,18 @@ class Renderer {
       if (builtIn) return builtIn;
     }
     return "unknown";
+  }
+
+  /**
+   * The closest scalar that `scalar` extends with a TypeScript type of its own. Built-in scalars do
+   * not inherit from each other: `int32` extends `int64`, but only one of them is a `bigint`.
+   */
+  #mappedScalar(scalar: Scalar): Scalar | undefined {
+    for (let current: Scalar | undefined = scalar; current; current = current.baseScalar) {
+      if (getTsType(this.#program, current)) return current;
+      if (isBuiltIn(current)) return undefined;
+    }
+    return undefined;
   }
 
   #enum(type: Enum): string {
@@ -332,6 +532,8 @@ class Renderer {
   }
 
   #propertyText(property: ModelProperty, scope: string[]): string {
+    const tsType = getTsType(this.#program, property);
+    if (tsType) return this.#tsType(tsType);
     const encode = getEncode(this.#program, property);
     return encode ? this.#encoded(property.type, encode, scope) : this.#text(property.type, scope);
   }
@@ -341,7 +543,10 @@ class Renderer {
     if (type.kind === "Union") {
       return unionOf([...type.variants.values()].map((v) => this.#encoded(v.type, encode, scope)));
     }
-    const applies = type.kind === "Scalar" || (type.kind === "Model" && elementType(type));
+    const applies =
+      type.kind === "Scalar"
+        ? !this.#mappedScalar(type)
+        : type.kind === "Model" && !getTsType(this.#program, type) && elementType(type);
     return this.#text(applies ? encode.type : type, scope);
   }
 
@@ -350,7 +555,7 @@ class Renderer {
     const file = this.#fileOf(type)!;
     if (file !== this.#file) {
       const [root, ...rest] = path;
-      return [this.#names.import(this.#specifier(file), root!), ...rest].join(".");
+      return [this.#names.import(this.#specifier(file), root!).local, ...rest].join(".");
     }
     return (
       this.#names.resolve(path, scope) ??
@@ -416,9 +621,16 @@ function additionalType(model: Model): Type | undefined {
 }
 
 function arrayOf(element: string): string {
-  return /^[\w$.]+(\[\])*$/.test(element) ? `${element}[]` : `(${element})[]`;
+  return /^[\p{ID_Continue}$.]+(\[\])*$/u.test(unmarked(element))
+    ? `${element}[]`
+    : `(${element})[]`;
 }
 
 function unionOf(members: string[]): string {
   return members.length > 0 ? [...new Set(members)].join(" | ") : "never";
+}
+
+/** Type text without the marks and the origins they refer to. */
+function unmarked(text: string): string {
+  return text.replaceAll(new RegExp(`${MARK.start}\\d+${MARK.separator}|${MARK.end}`, "g"), "");
 }
