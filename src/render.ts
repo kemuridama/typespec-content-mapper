@@ -27,8 +27,9 @@ import {
   SpanMapFeature,
   stringIndexToPosition,
   type PositionEncoding,
+  type SpanMapFeatures,
 } from "ts-content-mapper";
-import { SyntaxKind, type IdentifierNode } from "./ast.ts";
+import { SyntaxKind, type IdentifierNode, type Node } from "./ast.ts";
 import { getTsType, type TsType } from "./decorators.ts";
 import { importedName, tokenizeExpression } from "./expression.ts";
 import {
@@ -59,10 +60,10 @@ const SCALARS = new Map([
 ]);
 
 /**
- * `@tsType` can put the same TypeScript name in several places of a `.tsp` file. Renaming would
- * only reach some of them, so it is left to the type errors that follow.
+ * References between TypeSpec types are not mapped, so TypeScript would only rename some of them
+ * when asked from a `.tsp` file.
  */
-const TS_TYPE_FEATURES = SpanMapFeature.All & ~SpanMapFeature.Rename;
+const TYPE_NAME_FEATURES = SpanMapFeature.All & ~SpanMapFeature.Rename;
 
 /** A range of the `.tsp` text. */
 interface Span {
@@ -117,7 +118,7 @@ class Renderer {
   /** Origins of the text between marks, by their number. */
   readonly #origins: Span[] = [];
   /** Where imported names and module specifiers are written in `@tsType`. */
-  readonly #importOrigins = new Map<ImportedName | string, Span>();
+  readonly #importOrigins = new Map<ImportedName | string, Span[]>();
   readonly #checks: string[] = [];
 
   constructor(program: Program, file: string, encoding: PositionEncoding) {
@@ -162,9 +163,9 @@ class Renderer {
 
   #writeSpan(text: string, { pos, end }: Span): void {
     if (this.#source.slice(pos, end) === text) {
-      this.builder.appendVerbatim(pos, end, TS_TYPE_FEATURES);
+      this.builder.appendVerbatim(pos, end);
     } else {
-      this.builder.appendAtom(text, pos, end, TS_TYPE_FEATURES);
+      this.builder.appendAtom(text, pos, end);
     }
   }
 
@@ -176,19 +177,28 @@ class Renderer {
   }
 
   #writeImports(): void {
-    const write = (text: string, key: ImportedName | string) =>
-      this.#write(this.#mark(text, this.#importOrigins.get(key)));
     for (const [specifier, names] of this.#names.imports) {
-      this.builder.append("import type { ");
-      names.forEach((imported, i) => {
-        if (i > 0) this.builder.append(", ");
-        write(imported.name, imported);
-        if (imported.local !== imported.name) this.builder.append(` as ${imported.local}`);
+      const list = names.flatMap((imported) => {
+        const { name, local } = imported;
+        const [first, ...others] = this.#importOrigins.get(imported) ?? [];
+        if (name === local) return this.#mark(name, first);
+        return [
+          `${this.#mark(name, first)} as ${local}`,
+          // An alias hides the original name where it is used. Importing it again for every other
+          // place in the `.tsp` file makes a rename reach all of them.
+          ...others.map((origin) => `${this.#mark(name, origin)} as ${this.#names.unique(name)}`),
+        ];
       });
-      this.builder.append(" } from ");
-      write(JSON.stringify(specifier), specifier);
-      this.builder.append(";\n");
+      const from = this.#mark(JSON.stringify(specifier), this.#importOrigins.get(specifier)?.[0]);
+      this.#write(`import type { ${list.join(", ")} } from ${from};\n`);
     }
+  }
+
+  #addImportOrigin(key: ImportedName | string, origin: Span | undefined): void {
+    if (!origin) return;
+    const origins = this.#importOrigins.get(key) ?? [];
+    if (!origins.some(({ pos }) => pos === origin.pos)) origins.push(origin);
+    this.#importOrigins.set(key, origins);
   }
 
   #writeItems(items: Item[], scope: string[]): void {
@@ -196,7 +206,7 @@ class Renderer {
     for (const item of items) {
       if ("items" in item) {
         this.builder.append(`${indent}export namespace `);
-        this.#writeName(item.node.id, tsName(item.node.id.sv));
+        this.#writeName(item.node.id, tsName(item.node.id.sv), TYPE_NAME_FEATURES);
         this.builder.append(" {\n");
         this.#writeItems(item.items, [...scope, tsName(item.node.id.sv)]);
         this.builder.append(`${indent}}\n`);
@@ -213,12 +223,12 @@ class Renderer {
     if (tsType?.from !== undefined) this.#checkLiterals(type, tsType);
     if (type.kind === "Model" && !tsType && !elementType(type)) {
       this.builder.append(`${indent}export interface `);
-      this.#writeName(node.id, tsName(node.id.sv));
+      this.#writeName(node.id, tsName(node.id.sv), TYPE_NAME_FEATURES);
       this.#writeInterfaceBody(type, scope, indent);
       return;
     }
     this.builder.append(`${indent}export type `);
-    this.#writeName(node.id, tsName(node.id.sv));
+    this.#writeName(node.id, tsName(node.id.sv), TYPE_NAME_FEATURES);
     this.#write(` = ${this.#definition(type, scope)};\n`);
   }
 
@@ -229,7 +239,7 @@ class Renderer {
     for (const property of shape.properties) {
       this.#writeDoc(property, `${indent}  `);
       this.builder.append(`${indent}  `);
-      this.#writePropertyKey(property);
+      this.#writePropertyKey(property, model);
       this.#write(`${property.optional ? "?" : ""}: ${this.#propertyText(property, scope)};\n`);
     }
     if (shape.additional) {
@@ -238,20 +248,45 @@ class Renderer {
     this.builder.append(`${indent}}\n`);
   }
 
-  #writeName(id: IdentifierNode, name: string): void {
-    if (this.#source.slice(id.pos, id.end) === name) this.builder.appendVerbatim(id.pos, id.end);
-    else this.builder.appendAlias(name, id.pos, id.end);
+  #writeName(
+    id: IdentifierNode,
+    name: string,
+    features: SpanMapFeatures = SpanMapFeature.All,
+  ): void {
+    if (this.#source.slice(id.pos, id.end) === name) {
+      this.builder.appendVerbatim(id.pos, id.end, features);
+    } else {
+      // The new name would replace text that means something else, such as a quoted name.
+      this.builder.appendAlias(name, id.pos, id.end, features & ~SpanMapFeature.Rename);
+    }
   }
 
-  #writePropertyKey(property: ModelProperty): void {
+  #writePropertyKey(property: ModelProperty, model: Model): void {
     const key = this.#propertyKey(property);
     const { node } = property;
     // A property that comes from another file has no position in this one.
     if (node?.kind === SyntaxKind.ModelProperty && this.#fileOf(property) === this.#file) {
       this.#writeName(node.id, key);
     } else {
-      this.builder.append(key);
+      const source = this.#sourceOf(property, model);
+      if (source) this.builder.appendAtom(key, source.pos, source.end, SpanMapFeature.Definition);
+      else this.builder.append(key);
     }
+  }
+
+  /** The `...Source` or `is Source` of `model` that brings in a property of another file. */
+  #sourceOf(property: ModelProperty, model: Model): Node | undefined {
+    if (model.node?.kind !== SyntaxKind.ModelStatement) return undefined;
+    const sources: Node[] = model.node.properties.flatMap((node) =>
+      node.kind === SyntaxKind.ModelSpreadProperty ? node.target : [],
+    );
+    if (model.node.is) sources.push(model.node.is);
+    return sources.find((node) => {
+      const type = this.#program.checker.getTypeForNode(node);
+      return (
+        type.kind === "Model" && type.properties.get(property.name) === property.sourceProperty
+      );
+    });
   }
 
   #writeDoc(type: Type, indent: string): void {
@@ -318,10 +353,12 @@ class Renderer {
       const specifier = isPathAbsolute(from) ? this.#specifier(from) : from;
       const imported = this.#names.import(specifier, first.text);
       local = imported.local;
-      const nameOrigin = originOf(first.index, first.text.length);
-      const fromOrigin = fromTarget && this.#spanOf(fromTarget);
-      if (nameOrigin) this.#importOrigins.set(imported, nameOrigin);
-      if (fromOrigin) this.#importOrigins.set(specifier, fromOrigin);
+      for (const token of tokens) {
+        if (token.isName && token.text === first.text) {
+          this.#addImportOrigin(imported, originOf(token.index, token.text.length));
+        }
+      }
+      this.#addImportOrigin(specifier, fromTarget && this.#spanOf(fromTarget));
     }
     const expression = tokens
       .map(({ text, index, isName }) =>
