@@ -143,6 +143,16 @@ npm run typecheck
 npm test
 ```
 
+### Release
+
+Pushing a version tag publishes it to npm from GitHub Actions. The dist-tag follows the version:
+`0.1.0-alpha.1` is published as `alpha`, `0.1.0` as `latest`.
+
+```sh
+npm version prerelease --preid alpha
+git push --follow-tags
+```
+
 ## License
 
 [MIT](./LICENSE)
