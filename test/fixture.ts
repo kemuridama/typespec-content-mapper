@@ -62,6 +62,7 @@ export function tsconfig(options: object | undefined, compilerOptions: object = 
       rootDir: "src",
       outDir: "dist",
       incremental: true,
+      rewriteRelativeImportExtensions: true,
       ...compilerOptions,
     },
     contentMappers: [{ package: "typespec-content-mapper", ...(options && { options }) }],

@@ -1,0 +1,166 @@
+import { execFileSync } from "node:child_process";
+import { join, resolve } from "node:path";
+import { expect, test } from "vitest";
+import { createFixture, tsconfig } from "./fixture.ts";
+
+const kind = `
+export const Kind = { MEMBER: "member", ADMIN: "admin" } as const;
+export type Kind = (typeof Kind)[keyof typeof Kind];
+`;
+
+function kindFiles(declaration: string) {
+  return {
+    "src/lib/kind.ts": kind,
+    "src/api/main.tsp": `import "typespec-content-mapper"; import "./user.tsp";`,
+    "src/api/user.tsp": `using TypeScript;\n${declaration}\nmodel User { kind: Kind; }`,
+    "tsconfig.json": tsconfig(
+      { entrypoint: "src/api/main.tsp" },
+      { declaration: true, noUnusedLocals: true },
+    ),
+    "src/index.ts": `
+      import type { User, Kind as ApiKind } from "./api/user.tsp";
+      import { Kind } from "./lib/kind.ts";
+      export const user: User = { kind: Kind.ADMIN };
+      export const kind: Kind = user.kind;
+      export const apiKind: ApiKind = Kind.MEMBER;
+    `,
+  };
+}
+
+const enumKind = `@tsType("Kind", "../lib/kind.ts")\nenum Kind { MEMBER: "member", ADMIN: "admin" }`;
+const unionKind = `@tsType("Kind", "../lib/kind.ts")\nunion Kind { "member", "admin" }`;
+
+test.for([
+  ["enum", enumKind],
+  ["union", unionKind],
+  ["enum without a named type", enumKind.replace(`"Kind"`, `"(typeof Kind)[keyof typeof Kind]"`)],
+] as const)("maps an %s to a type derived from a constant", async ([, declaration]) => {
+  const project = createFixture(kindFiles(declaration));
+  expect(await project.tsc()).toBe("");
+});
+
+test("reports values that only one side has", async () => {
+  const files = kindFiles(enumKind.replace(`ADMIN: "admin"`, `ADMIN: "admin", GUEST: "guest"`));
+  const project = createFixture(files);
+  expect(await project.tsc()).toMatch(
+    /^src\/api\/user\.tsp\(3,47\): error TS2344: Type '"guest"'.*$/m,
+  );
+
+  project.write(kindFiles(enumKind.replace(`, ADMIN: "admin"`, "")));
+  expect(await project.tsc()).toMatch(/^src\/api\/user\.tsp\(3,6\): error TS2344: [^]*"admin"/m);
+
+  project.write(kindFiles(unionKind.replace(`"admin"`, `"guest"`)));
+  const output = await project.tsc();
+  expect(output).toMatch(/^src\/api\/user\.tsp\(3,24\): error TS2344/m);
+  expect(output).toMatch(/^src\/api\/user\.tsp\(3,7\): error TS2344/m);
+});
+
+test("does not check a union that is open to other values", async () => {
+  const project = createFixture({
+    ...kindFiles(`@tsType("Kind", "../lib/kind.ts") union Kind { "member", string }`),
+  });
+  expect(await project.tsc()).toBe("");
+});
+
+test("maps enums to TypeScript enums and numeric constants", async () => {
+  const project = createFixture({
+    "src/lib.ts": `
+      export enum Native { A = "a", B = "b" }
+      export const Level = { LOW: 1, HIGH: 2 } as const;
+    `,
+    "src/main.tsp": `
+      import "typespec-content-mapper"; using TypeScript;
+      @tsType("Native", "./lib.ts") enum Native { A: "a", B: "b" }
+      @tsType("(typeof Level)[keyof typeof Level]", "./lib.ts") enum Level { LOW: 1, HIGH: 2 }
+      model Item { native: Native; level: Level; }
+    `,
+    "src/index.ts": `
+      import type { Item } from "./main.tsp";
+      import { Level, Native } from "./lib.ts";
+      export const item: Item = { native: Native.A, level: Level.HIGH };
+    `,
+  });
+  expect(await project.tsc()).toBe("");
+});
+
+test("maps scalars, models, properties and built-in types", async () => {
+  const project = createFixture({
+    "src/lib/brand.ts": `
+      export type Brand<T, K extends string> = T & { readonly brand: K };
+      export interface GeoPoint { lat: number; lng: number }
+      export class Handler {}
+    `,
+    "src/main.tsp": `
+      import "typespec-content-mapper"; import "./api/common.tsp"; import "./api/deep/order.tsp";
+      @@TypeScript.tsType(TypeSpec.utcDateTime, "Date");
+      @@TypeScript.tsType(TypeSpec.int64, "bigint");
+    `,
+    "src/api/common.tsp": `
+      using TypeScript;
+      namespace Shop;
+      @tsType("Brand<string, 'Brand'>", "../lib/brand.ts") scalar PetId extends string;
+      scalar DogId extends PetId;
+      scalar Created extends utcDateTime;
+      @tsType("GeoPoint", "../lib/brand.ts") model Location { raw: string; }
+      model Place extends Location { name: string; }
+      model Base {
+        @tsType("Brand<string, 'Rev'>", "../lib/brand.ts") rev: string;
+        @tsType("(value: string) => void") callback: string | null;
+        createdAt: Created;
+        @encode("unixTimestamp", int32) seconds: utcDateTime;
+      }
+    `,
+    // The decorated property is spread into a file of another directory.
+    "src/api/deep/order.tsp": `
+      namespace Shop;
+      model Order { ...Base; id: DogId; at?: Location; big: int64; small: int32; }
+    `,
+    "src/index.ts": `
+      import type { Order } from "./api/deep/order.tsp";
+      import type { Place } from "./api/common.tsp";
+      import type { Brand } from "./lib/brand.ts";
+      export const check = (order: Order, place: Place) => {
+        const id: Brand<string, "Brand"> = order.id;
+        const rev: Brand<string, "Rev"> = order.rev;
+        const dates: Date[] = [order.createdAt, order.seconds];
+        const lat: number | undefined = order.at?.lat;
+        const total: [bigint, number] = [order.big, order.small];
+        order.callback("x");
+        return [id, rev, dates, lat, total, place.lat, place.name];
+      };
+    `,
+  });
+  expect(await project.tsc()).toBe("");
+});
+
+test("reports a wrong type or module at the decorator", async () => {
+  const project = createFixture(kindFiles(enumKind.replace(`"Kind"`, `"Kinds"`)));
+  expect(await project.tsc()).toMatch(/^src\/api\/user\.tsp\(2,10\): error TS2\d+: .*'Kinds'/m);
+
+  project.write(kindFiles(enumKind.replace("kind.ts", "nope.ts")));
+  expect(await project.tsc()).toMatch(/^src\/api\/user\.tsp\(2,17\): error TS2307: .*nope\.ts/m);
+
+  project.write(kindFiles(enumKind.replace(`"Kind", "../lib/kind.ts"`, `"Nope"`)));
+  expect(await project.tsc()).toMatch(/^src\/api\/user\.tsp\(2,10\): error TS2304: .*'Nope'/m);
+
+  project.write(kindFiles(enumKind.replace(`"Kind"`, `"string"`)));
+  expect(await project.tsc()).toMatch(
+    /^src\/api\/user\.tsp\(2,9\): error tsp1: .*has no name to import/m,
+  );
+});
+
+test("does not get in the way of tsp compile", () => {
+  const project = createFixture(kindFiles(enumKind));
+  const root = resolve(import.meta.dirname, "..");
+  const output = execFileSync(
+    process.execPath,
+    [
+      join(root, "node_modules/@typespec/compiler/cmd/tsp.js"),
+      "compile",
+      "src/api/main.tsp",
+      "--no-emit",
+    ],
+    { cwd: project.dir, encoding: "utf8" },
+  );
+  expect(output).toContain("Compilation completed successfully");
+});
