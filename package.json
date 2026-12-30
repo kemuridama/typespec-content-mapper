@@ -27,9 +27,6 @@
     },
     "./package.json": "./package.json"
   },
-  "publishConfig": {
-    "tag": "alpha"
-  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
