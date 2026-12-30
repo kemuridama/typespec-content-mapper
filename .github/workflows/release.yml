@@ -1,8 +1,10 @@
 name: Release
 
+# Publishes when a push to main changes the version in package.json
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [package.json]
 
 permissions:
   contents: read
@@ -10,16 +12,51 @@ permissions:
 concurrency:
   group: release
 
+# Also fails when a command inside a pipe fails
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      dist-tag: ${{ steps.version.outputs.dist-tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Compare the version with the one before the push
+        id: version
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          version=$(jq -r .version package.json)
+          before=$(git show "$BEFORE:package.json" | jq -r .version)
+          if [ "$version" = "$before" ]; then
+            echo "::notice::The version is still $version, nothing to release"
+            exit 0
+          fi
+          # 1.2.3-alpha.0 is published as "alpha", 1.2.3 as "latest"
+          case "$version" in
+            *-*) tag=${version#*-}; tag=${tag%%.*} ;;
+            *) tag=latest ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "dist-tag=$tag" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: version
+    if: needs.version.outputs.version != ''
     uses: ./.github/workflows/ci.yml
 
   publish:
-    needs: test
+    needs: [version, test]
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # npm trusted publishing
+      id-token: write # npm trusted publishing and provenance
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -27,24 +64,29 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - name: Check the version and choose the dist-tag
-        id: version
-        run: |
-          version=$(node -p 'require("./package.json").version')
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in package.json"
-            exit 1
-          fi
-          # 1.2.3-alpha.0 is published as "alpha", 1.2.3 as "latest"
-          case "$version" in
-            *-*) tag=${version#*-}; tag=${tag%%.*} ;;
-            *) tag=latest ;;
-          esac
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - run: npm ci --ignore-scripts
       - run: npm publish --tag "$DIST_TAG" --access public --provenance
         env:
-          DIST_TAG: ${{ steps.version.outputs.tag }}
+          DIST_TAG: ${{ needs.version.outputs.dist-tag }}
           # Only for the first release: a trusted publisher needs an existing package.
           # npm prefers trusted publishing once it is configured.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  github-release:
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the tag and the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          case "$VERSION" in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" \
+            --generate-notes --prerelease="$prerelease"
