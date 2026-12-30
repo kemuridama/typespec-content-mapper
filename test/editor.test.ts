@@ -6,7 +6,7 @@ const files = {
   "src/lib/kind.ts": `export const Kind = { A: "a", B: "b" } as const;
 export type Twice = "a" | "b";
 `,
-  "src/main.tsp": `import "typespec-content-mapper"; import "./common.tsp"; import "./pet.tsp";`,
+  "src/main.tsp": `import "@kemuridama/typespec-content-mapper"; import "./common.tsp"; import "./pet.tsp";`,
   "src/common.tsp": `namespace Shop;
 model Timestamps { createdAt: string; }
 @TypeScript.tsType("(typeof Kind)[keyof typeof Kind]", "./lib/kind.ts")

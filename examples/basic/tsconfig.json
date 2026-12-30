@@ -9,7 +9,7 @@
   },
   "contentMappers": [
     {
-      "package": "typespec-content-mapper",
+      "package": "@kemuridama/typespec-content-mapper",
       "options": { "entrypoint": "src/api/main.tsp" }
     }
   ],

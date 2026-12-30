@@ -11,7 +11,7 @@ export type Kind = (typeof Kind)[keyof typeof Kind];
 function kindFiles(declaration: string) {
   return {
     "src/lib/kind.ts": kind,
-    "src/api/main.tsp": `import "typespec-content-mapper"; import "./user.tsp";`,
+    "src/api/main.tsp": `import "@kemuridama/typespec-content-mapper"; import "./user.tsp";`,
     "src/api/user.tsp": `using TypeScript;\n${declaration}\nmodel User { kind: Kind; }`,
     "tsconfig.json": tsconfig(
       { entrypoint: "src/api/main.tsp" },
@@ -69,7 +69,7 @@ test("maps enums to TypeScript enums and numeric constants", async () => {
       export const Level = { LOW: 1, HIGH: 2 } as const;
     `,
     "src/main.tsp": `
-      import "typespec-content-mapper"; using TypeScript;
+      import "@kemuridama/typespec-content-mapper"; using TypeScript;
       @tsType("Native", "./lib.ts") enum Native { A: "a", B: "b" }
       @tsType("(typeof Level)[keyof typeof Level]", "./lib.ts") enum Level { LOW: 1, HIGH: 2 }
       model Item { native: Native; level: Level; }
@@ -91,7 +91,7 @@ test("maps scalars, models, properties and built-in types", async () => {
       export class Handler {}
     `,
     "src/main.tsp": `
-      import "typespec-content-mapper"; import "./api/common.tsp"; import "./api/deep/order.tsp";
+      import "@kemuridama/typespec-content-mapper"; import "./api/common.tsp"; import "./api/deep/order.tsp";
       @@TypeScript.tsType(TypeSpec.utcDateTime, "Date");
       @@TypeScript.tsType(TypeSpec.int64, "bigint");
     `,

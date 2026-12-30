@@ -13,7 +13,7 @@ import {
 import { importedName } from "./expression.ts";
 
 export const $lib = createTypeSpecLibrary({
-  name: "typespec-content-mapper",
+  name: "@kemuridama/typespec-content-mapper",
   diagnostics: {
     "invalid-ts-type": {
       severity: "error",
@@ -36,7 +36,7 @@ export interface TsType {
 }
 
 // The compiler and the mapper can load this module from different paths, so the key is global.
-const key = Symbol.for("typespec-content-mapper/tsType");
+const key = Symbol.for("@kemuridama/typespec-content-mapper/tsType");
 
 export function getTsType(program: Program, type: Type): TsType | undefined {
   return program.stateMap(key).get(type) as TsType | undefined;

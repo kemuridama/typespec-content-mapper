@@ -6,8 +6,8 @@
     "typecheck": "tsc --runExternalCode"
   },
   "devDependencies": {
+    "@kemuridama/typespec-content-mapper": "file:../..",
     "@typespec/compiler": "^1.19.0",
-    "typescript": "^7.1.2",
-    "typespec-content-mapper": "file:../.."
+    "typescript": "^7.1.2"
   }
 }

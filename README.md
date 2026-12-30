@@ -1,4 +1,4 @@
-# typespec-content-mapper
+# @kemuridama/typespec-content-mapper
 
 Import [TypeSpec](https://typespec.io) types directly from TypeScript, without a code generation step.
 It uses the [content mapper API](https://www.typescriptlang.org/docs/handbook/content-mappers/introduction.html) of TypeScript 7.1.
@@ -25,7 +25,7 @@ const pet: Pet = { name: "Tama" };
 You need Node.js 22.18, TypeScript 7.1 and `@typespec/compiler` 1.19, or newer versions of them.
 
 ```sh
-npm install --save-dev --save-exact typespec-content-mapper@alpha
+npm install --save-dev --save-exact @kemuridama/typespec-content-mapper@alpha
 ```
 
 ```jsonc
@@ -33,7 +33,7 @@ npm install --save-dev --save-exact typespec-content-mapper@alpha
 {
   "contentMappers": [
     {
-      "package": "typespec-content-mapper",
+      "package": "@kemuridama/typespec-content-mapper",
       "options": { "entrypoint": "src/api/main.tsp" },
     },
   ],
@@ -84,7 +84,7 @@ Only `import type` works. There are no values to import at run time, not even fo
 `@tsType` replaces the type of a scalar, model, enum, union or property.
 
 ```typespec
-import "typespec-content-mapper";
+import "@kemuridama/typespec-content-mapper";
 using TypeScript;
 
 // A type of a package

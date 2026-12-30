@@ -25,8 +25,8 @@ export function createFixture(files: Record<string, string>): Fixture {
       writeFileSync(join(dir, name), text);
     }
   };
-  mkdirSync(join(dir, "node_modules"));
-  symlinkSync(root, join(dir, "node_modules/typespec-content-mapper"), "junction");
+  mkdirSync(join(dir, "node_modules/@kemuridama"), { recursive: true });
+  symlinkSync(root, join(dir, "node_modules/@kemuridama/typespec-content-mapper"), "junction");
   write({
     "package.json": JSON.stringify({ type: "module" }),
     "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp" }),
@@ -65,7 +65,9 @@ export function tsconfig(options: object | undefined, compilerOptions: object = 
       rewriteRelativeImportExtensions: true,
       ...compilerOptions,
     },
-    contentMappers: [{ package: "typespec-content-mapper", ...(options && { options }) }],
+    contentMappers: [
+      { package: "@kemuridama/typespec-content-mapper", ...(options && { options }) },
+    ],
     include: ["src"],
   });
 }
