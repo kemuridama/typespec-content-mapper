@@ -148,9 +148,14 @@ npm test
 Pushing a version tag publishes it to npm from GitHub Actions. The dist-tag follows the version:
 `0.1.0-alpha.1` is published as `alpha`, `0.1.0` as `latest`.
 
+1. Merge a pull request that updates the version with
+   `npm version prerelease --preid alpha --no-git-tag-version`.
+2. Tag the merged commit:
+
 ```sh
-npm version prerelease --preid alpha
-git push --follow-tags
+git switch main && git pull
+tag="v$(node -p 'require("./package.json").version')"
+git tag "$tag" && git push origin "$tag"
 ```
 
 ## License
