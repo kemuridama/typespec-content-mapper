@@ -84,7 +84,7 @@ Only `import type` works. There are no values to import at run time, not even fo
 
 ### Operations
 
-An `op` has the type of its `input`, and an `interface` has a member for each of its operations.
+An `op` has the types of its input and output, and an `interface` has a member for each of its operations.
 
 ```typespec
 op listPets(@query limit?: integer = 20): Pet[];
@@ -100,12 +100,17 @@ import type { Groups, listPets } from "./api/main.tsp";
 type Sent = listPets["input"]; // { limit?: number }
 type Received = listPets["parsed"]; // { limit: number }
 type GroupId = Groups["delete"]["input"]["id"];
+type Result = listPets["output"]; // { status: 200; body: Pet[] }
 ```
 
 - `input` is what a client sends. It has all parameters together, whether they are in the path, the
   query, a header or the body. The `Content-Type` header is left out.
 - `parsed` is what a server has once it filled in the default values. This does not reach into nested models.
 - A `@body` parameter keeps its name. Spread it, as in `...Pet`, to put its properties next to the others.
+- `output` is a union of the responses, each with its `status` and `body`. Responses with a type that is
+  marked with `@error` are in `error` instead. The `status` is `number` for a range of status codes and
+  for errors without one. Headers are not included.
+- `output` and `error` only exist in programs that import `@typespec/http`.
 - A `@body` that is a `File` of `@typespec/http` is a `Blob`.
 
 ## Use your own TypeScript types

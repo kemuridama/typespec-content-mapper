@@ -5,6 +5,7 @@ import {
   getEncode,
   getRelativePathFromDirectory,
   getSourceLocation,
+  isErrorModel,
   isNeverType,
   isPathAbsolute,
   isStdNamespace,
@@ -25,6 +26,7 @@ import {
   type Type,
   type Union,
 } from "@typespec/compiler";
+import type { HttpOperation, HttpPayloadBody } from "@typespec/http";
 import {
   MappedCodeBuilder,
   SpanMapFeature,
@@ -279,7 +281,8 @@ class Renderer {
   /** Writes the members of the type of `operation`, which is available as `path`. */
   #writeOperationBody(operation: Operation, path: string, scope: string[], indent: string): void {
     const { parameters } = operation;
-    const body = httpOperation(this.#program, operation)?.parameters.body;
+    const http = httpOperation(this.#program, operation);
+    const body = http?.parameters.body;
     if (body?.bodyKind === "file" && body.property) this.#fileBodies.add(body.property);
 
     const shape = this.#objectShape(parameters, false);
@@ -299,6 +302,30 @@ class Renderer {
       this.builder.append(`${indent}}`);
     }
     this.builder.append(";\n");
+    if (http) this.#writeResponses(http, scope, indent);
+  }
+
+  #writeResponses({ responses }: HttpOperation, scope: string[], indent: string): void {
+    const output: string[] = [];
+    const error: string[] = [];
+    for (const { statusCodes, type, responses: contents } of responses) {
+      // Ranges and the default response have no literal type.
+      const status = typeof statusCodes === "number" ? statusCodes : "number";
+      for (const { body } of contents) {
+        const isError = [type, body?.type].some((t) => t && isErrorModel(this.#program, t));
+        const text = body ? this.#responseBody(body, scope) : "undefined";
+        (isError ? error : output).push(`{ status: ${status}; body: ${text} }`);
+      }
+    }
+    this.#write(`${indent}output: ${unionOf(output)};\n`);
+    this.#write(`${indent}error: ${unionOf(error)};\n`);
+  }
+
+  #responseBody({ bodyKind, type, property }: HttpPayloadBody, scope: string[]): string {
+    if (bodyKind === "file" && !getTsType(this.#program, property ?? type)) {
+      return getTsType(this.#program, type) ? this.#text(type, scope) : this.#global("Blob");
+    }
+    return property ? this.#propertyText(property, scope) : this.#text(type, scope);
   }
 
   #writeInterfaceBody(model: Model, scope: string[], indent: string): void {
