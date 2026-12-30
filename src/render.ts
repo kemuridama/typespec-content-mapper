@@ -32,6 +32,7 @@ import {
 import { SyntaxKind, type IdentifierNode, type Node } from "./ast.ts";
 import { getTsType, type TsType } from "./decorators.ts";
 import { importedName, tokenizeExpression } from "./expression.ts";
+import { httpPartType, isHttpFile } from "./http.ts";
 import {
   declarationPath,
   fileItems,
@@ -120,6 +121,8 @@ class Renderer {
   /** Where imported names and module specifiers are written in `@tsType`. */
   readonly #importOrigins = new Map<ImportedName | string, Span[]>();
   readonly #checks: string[] = [];
+  /** How to write the global `File` type. */
+  #fileType: string | undefined;
 
   constructor(program: Program, file: string, encoding: PositionEncoding) {
     const script = program.sourceFiles.get(file)!;
@@ -310,6 +313,8 @@ class Renderer {
   #definition(type: Type, scope: string[]): string {
     const tsType = getTsType(this.#program, type);
     if (tsType) return this.#tsType(tsType);
+    const part = httpPartType(this.#program, type);
+    if (part) return this.#httpPart(part, scope);
     switch (type.kind) {
       case "Model":
       case "Union":
@@ -339,6 +344,17 @@ class Renderer {
       default:
         return "unknown";
     }
+  }
+
+  /** The content of a part in a multipart form, where files are not JSON. */
+  #httpPart(type: Type, scope: string[]): string {
+    if (getTsType(this.#program, type) || !isHttpFile(this.#program, type)) {
+      return this.#text(type, scope);
+    }
+    // Another type of the module can have the same name as the global one.
+    this.#fileType ??=
+      this.#names.unique("File") === "File" ? "File" : "InstanceType<typeof globalThis.File>";
+    return this.#fileType;
   }
 
   /** The expression of `@tsType`, with its first name imported when it has a module. */
