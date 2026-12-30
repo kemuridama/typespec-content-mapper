@@ -1,7 +1,14 @@
 {
   "name": "typespec-content-mapper",
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.0",
   "description": "Import TypeSpec (.tsp) types directly from TypeScript, powered by the TypeScript 7.1 content mapper API",
+  "keywords": [
+    "content-mapper",
+    "typescript",
+    "typespec"
+  ],
+  "homepage": "https://github.com/kemuridama/typespec-content-mapper#readme",
+  "bugs": "https://github.com/kemuridama/typespec-content-mapper/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -19,6 +26,9 @@
       "default": "./dist/decorators.js"
     },
     "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "tag": "alpha"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

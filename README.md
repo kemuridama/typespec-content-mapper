@@ -18,11 +18,15 @@ const pet: Pet = { name: "Tama" };
 ```
 
 > [!NOTE]
-> This package is under development and not published yet.
+> This is an alpha version. Anything can change between releases, so pin the exact version.
 
 ## Setup
 
 You need Node.js 22.18, TypeScript 7.1 and `@typespec/compiler` 1.19, or newer versions of them.
+
+```sh
+npm install --save-dev --save-exact typespec-content-mapper@alpha
+```
 
 ```jsonc
 // tsconfig.json
