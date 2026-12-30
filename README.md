@@ -1,10 +1,20 @@
 # typespec-content-mapper
 
 Import [TypeSpec](https://typespec.io) types directly from TypeScript, without a code generation step.
-It uses the content mapper API of TypeScript 7.1.
+It uses the [content mapper API](https://www.typescriptlang.org/docs/handbook/content-mappers/introduction.html) of TypeScript 7.1.
+
+```typespec
+// src/api/pet.tsp
+model Pet {
+  name: string;
+  bornAt?: utcDateTime;
+}
+```
 
 ```ts
 import type { Pet } from "./api/pet.tsp";
+
+const pet: Pet = { name: "Tama" };
 ```
 
 > [!NOTE]
@@ -12,13 +22,14 @@ import type { Pet } from "./api/pet.tsp";
 
 ## Setup
 
+You need Node.js 22.18, TypeScript 7.1 and `@typespec/compiler` 1.19, or newer versions of them.
+
 ```jsonc
 // tsconfig.json
 {
   "contentMappers": [
     {
       "package": "typespec-content-mapper",
-      // Root of the TypeSpec program. Defaults to main.tsp next to tsconfig.json.
       "options": { "entrypoint": "src/api/main.tsp" },
     },
   ],
@@ -26,7 +37,97 @@ import type { Pet } from "./api/pet.tsp";
 }
 ```
 
-Content mappers run code during compilation, so `tsc` needs the `--runExternalCode` flag.
+`entrypoint` is the root of your TypeSpec program, relative to `tsconfig.json`. It defaults to
+`main.tsp` in the same directory. The entry point has to import every `.tsp` file that you use,
+directly or indirectly. TypeScript reports an error for files that it does not reach.
+
+Content mappers run code during compilation, so TypeScript only starts them when you allow it:
+
+- On the command line, pass `--runExternalCode` to `tsc`.
+- In VS Code, trust the workspace.
+
+See [examples/basic](./examples/basic) for a complete project.
+
+## Types
+
+Types describe the JSON representation of your API, so you can use them for the result of `fetch`.
+
+| TypeSpec                                       | TypeScript                                               |
+| ---------------------------------------------- | -------------------------------------------------------- |
+| `model`                                        | `interface`, with `extends` and optional properties      |
+| `...Spread`, `model A is B`                    | the resulting properties                                 |
+| `T[]`, `Record<T>`                             | `T[]`, `{ [key: string]: T }`                            |
+| `enum`, `union`                                | a union type                                             |
+| `@discriminated union`                         | a union of `{ kind, value }` envelopes, or as configured |
+| `scalar`                                       | a type alias                                             |
+| numeric types, including `int64` and `decimal` | `number`                                                 |
+| dates, times, `duration`, `bytes`, `url`       | `string`                                                 |
+| a template instance, such as `Page<Pet>`       | written out in place                                     |
+| `namespace A { }`                              | `namespace A { }`                                        |
+| `/** */`, `@doc`                               | JSDoc                                                    |
+
+- `@encode` and `@encodedName("application/json", …)` are applied.
+- Each `.tsp` file exports the types that it declares. A `namespace X;` at the top of a file is not
+  part of the names.
+- Templates, `alias`, `op` and `interface` are not exported.
+- Types of libraries such as `@typespec/http` are written out where they are used.
+- `@visibility` is ignored: all properties are included.
+
+Only `import type` works. There are no values to import at run time, not even for an `enum`.
+
+## Use your own TypeScript types
+
+`@tsType` replaces the type of a scalar, model, enum, union or property.
+
+```typespec
+import "typespec-content-mapper";
+using TypeScript;
+
+// A type of a package
+@tsType("Decimal", "decimal.js")
+scalar Money extends decimal;
+
+// A type of your own code, relative to this file
+@tsType("Brand<string, 'PetId'>", "../lib/brand.ts")
+scalar PetId extends string;
+
+// A global type, for a built-in scalar in the whole program
+@@tsType(TypeSpec.utcDateTime, "Date");
+```
+
+With a second argument, the first name in the type is imported from that module.
+
+**This only changes the type, not the value.** With the last line above, the result of `fetch` still
+contains strings until you convert them to `Date` yourself.
+
+### Constants
+
+You can map an `enum` to a type that you derive from a constant, and keep using the constant for its values.
+
+```ts
+// src/lib/kind.ts
+export const Kind = { MEMBER: "member", ADMIN: "admin" } as const;
+export type Kind = (typeof Kind)[keyof typeof Kind];
+```
+
+```typespec
+// src/api/user.tsp
+@tsType("Kind", "../lib/kind.ts")
+enum Kind {
+  MEMBER: "member",
+  ADMIN: "admin",
+}
+```
+
+When a value exists on only one side, type checking fails and points at the `enum`. This also works
+for a `union` of literals, but not for one that includes `string`, because it accepts any value.
+
+## Limitations
+
+- Unsaved changes to a `.tsp` file only affect the types of that file. Save it to update the files
+  that depend on it.
+- Go to definition on a property that is spread from another file leads to the spread.
+- Tools that run the type checker themselves without `--runExternalCode` cannot load `.tsp` files.
 
 ## Development
 

@@ -1,0 +1,13 @@
+{
+  "name": "example-basic",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --runExternalCode"
+  },
+  "devDependencies": {
+    "@typespec/compiler": "^1.19.0",
+    "typescript": "^7.1.2",
+    "typespec-content-mapper": "file:../.."
+  }
+}
