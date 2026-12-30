@@ -82,4 +82,4 @@ jobs:
             }' | gh api graphql --input -
 
           gh pr create --base main --head "$branch" --title "$title" \
-            --body "Merging this pull request publishes \`$version\` to npm, and creates the tag and the GitHub release."
+            --body "Merging this pull request stages \`$version\` on npm, and creates the tag and the GitHub release. Approve it on npmjs.com to make it public."

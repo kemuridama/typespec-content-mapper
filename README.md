@@ -147,7 +147,8 @@ npm test
 
 1. Run the [Prepare release](https://github.com/kemuridama/typespec-content-mapper/actions/workflows/prepare-release.yml)
    workflow and choose how to raise the version. It opens a pull request.
-2. Merge the pull request. This publishes the version to npm, and creates the tag and the GitHub release.
+2. Merge the pull request. This stages the version on npm, and creates the tag and the GitHub release.
+3. Approve the staged version on npmjs.com with two-factor authentication. It is public from then on.
 
 Prereleases such as `0.1.0-alpha.0` get the dist-tag `alpha`, other versions get `latest`.
 

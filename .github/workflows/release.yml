@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes when a push to main changes the version in package.json
+# Stages a release on npm when a push to main changes the version in package.json
 on:
   push:
     branches: [main]
@@ -65,10 +65,10 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - run: npm publish --tag "$DIST_TAG" --access public --provenance
+      - run: npm stage publish --tag "$DIST_TAG" --access public --provenance
         env:
           DIST_TAG: ${{ needs.version.outputs.dist-tag }}
-          # Only for the first release: a trusted publisher needs an existing package.
+          # A stage-only token, only for the first release: a trusted publisher needs an existing package.
           # npm prefers trusted publishing once it is configured.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
