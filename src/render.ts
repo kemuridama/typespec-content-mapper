@@ -8,6 +8,7 @@ import {
   isNeverType,
   isPathAbsolute,
   isStdNamespace,
+  isTemplateDeclaration,
   isTemplateDeclarationOrInstance,
   normalizePath,
   resolveEncodedEnumMemberValue,
@@ -15,8 +16,10 @@ import {
   type DiagnosticTarget,
   type EncodeData,
   type Enum,
+  type Interface,
   type Model,
   type ModelProperty,
+  type Operation,
   type Program,
   type Scalar,
   type Type,
@@ -32,7 +35,7 @@ import {
 import { SyntaxKind, type IdentifierNode, type Node } from "./ast.ts";
 import { getTsType, type TsType } from "./decorators.ts";
 import { importedName, tokenizeExpression } from "./expression.ts";
-import { httpPartType, isHttpFile } from "./http.ts";
+import { httpOperation, httpPartType, isContentType, isHttpFile } from "./http.ts";
 import {
   declarationPath,
   fileItems,
@@ -43,6 +46,7 @@ import {
   type ImportedName,
   type Item,
   type NamedType,
+  type OperationsNode,
 } from "./names.ts";
 
 const JSON_MIME_TYPE = "application/json";
@@ -121,8 +125,10 @@ class Renderer {
   /** Where imported names and module specifiers are written in `@tsType`. */
   readonly #importOrigins = new Map<ImportedName | string, Span[]>();
   readonly #checks: string[] = [];
-  /** How to write the global `File` type. */
-  #fileType: string | undefined;
+  /** Parameters that are a whole request body with the contents of a file. */
+  readonly #fileBodies = new Set<ModelProperty>();
+  /** How to write the global classes that are used, by their name. */
+  readonly #globals = new Map<string, string>();
 
   constructor(program: Program, file: string, encoding: PositionEncoding) {
     const script = program.sourceFiles.get(file)!;
@@ -213,6 +219,11 @@ class Renderer {
         this.builder.append(" {\n");
         this.#writeItems(item.items, [...scope, tsName(item.node.id.sv)]);
         this.builder.append(`${indent}}\n`);
+      } else if (
+        item.kind === SyntaxKind.OperationStatement ||
+        item.kind === SyntaxKind.InterfaceStatement
+      ) {
+        this.#writeOperations(item, scope, indent);
       } else {
         this.#writeDeclaration(item, scope, indent);
       }
@@ -235,20 +246,86 @@ class Renderer {
     this.#write(` = ${this.#definition(type, scope)};\n`);
   }
 
+  /** An operation becomes an interface, and an interface has one member for each operation. */
+  #writeOperations(node: OperationsNode, scope: string[], indent: string): void {
+    const type = this.#program.checker.getTypeForNode(node) as Operation | Interface;
+    this.#writeDoc(type, indent);
+    this.builder.append(`${indent}export interface `);
+    this.#writeName(node.id, tsName(node.id.sv), TYPE_NAME_FEATURES);
+    this.builder.append(" {\n");
+    if (type.kind === "Operation") {
+      this.#writeOperationBody(type, tsName(node.id.sv), scope, `${indent}  `);
+    } else {
+      for (const operation of type.operations.values()) {
+        if (isTemplateDeclaration(operation)) continue;
+        this.#writeDoc(operation, `${indent}  `);
+        this.builder.append(`${indent}  `);
+        const key = propertyKey(operation.name);
+        // An operation can come from an interface of another file.
+        if (operation.node && this.#fileOf(operation) === this.#file) {
+          this.#writeName(operation.node.id, key, TYPE_NAME_FEATURES);
+        } else {
+          this.builder.append(key);
+        }
+        this.builder.append(": {\n");
+        const path = `${tsName(node.id.sv)}[${JSON.stringify(operation.name)}]`;
+        this.#writeOperationBody(operation, path, scope, `${indent}    `);
+        this.builder.append(`${indent}  };\n`);
+      }
+    }
+    this.builder.append(`${indent}}\n`);
+  }
+
+  /** Writes the members of the type of `operation`, which is available as `path`. */
+  #writeOperationBody(operation: Operation, path: string, scope: string[], indent: string): void {
+    const { parameters } = operation;
+    const body = httpOperation(this.#program, operation)?.parameters.body;
+    if (body?.bodyKind === "file" && body.property) this.#fileBodies.add(body.property);
+
+    const shape = this.#objectShape(parameters, false);
+    const properties = shape.properties.filter((p) => !isContentType(this.#program, p));
+    this.builder.append(`${indent}input: {`);
+    if (properties.length > 0 || shape.additional) {
+      this.builder.append("\n");
+      this.#writeMembers({ ...shape, properties }, parameters, scope, `${indent}  `);
+      this.builder.append(indent);
+    }
+    // Based on the input rather than written out, so that renaming a parameter reaches both.
+    this.builder.append(`};\n${indent}parsed: ${path}["input"]`);
+    const defaults = properties.filter((p) => p.optional && p.defaultValue);
+    if (defaults.length > 0) {
+      this.builder.append(" & {\n");
+      this.#writeMembers({ properties: defaults }, parameters, scope, `${indent}  `, true);
+      this.builder.append(`${indent}}`);
+    }
+    this.builder.append(";\n");
+  }
+
   #writeInterfaceBody(model: Model, scope: string[], indent: string): void {
     const shape = this.#objectShape(model, true);
     if (shape.base) this.#write(` extends ${this.#baseName(shape.base, scope)}`);
     this.builder.append(" {\n");
-    for (const property of shape.properties) {
-      this.#writeDoc(property, `${indent}  `);
-      this.builder.append(`${indent}  `);
-      this.#writePropertyKey(property, model);
-      this.#write(`${property.optional ? "?" : ""}: ${this.#propertyText(property, scope)};\n`);
-    }
-    if (shape.additional) {
-      this.#write(`${indent}  ${this.#indexSignature(shape, scope)};\n`);
-    }
+    this.#writeMembers(shape, model, scope, `${indent}  `);
     this.builder.append(`${indent}}\n`);
+  }
+
+  /** Writes the properties of `model`. With `required`, none of them is optional. */
+  #writeMembers(
+    shape: ObjectShape,
+    model: Model,
+    scope: string[],
+    indent: string,
+    required = false,
+  ): void {
+    for (const property of shape.properties) {
+      this.#writeDoc(property, indent);
+      this.builder.append(indent);
+      this.#writePropertyKey(property, model);
+      this.#write(
+        `${property.optional && !required ? "?" : ""}: ${this.#propertyText(property, scope)};\n`,
+      );
+    }
+    if (shape.additional) this.#write(`${indent}${this.#indexSignature(shape, scope)};\n`);
   }
 
   #writeName(
@@ -351,10 +428,17 @@ class Renderer {
     if (getTsType(this.#program, type) || !isHttpFile(this.#program, type)) {
       return this.#text(type, scope);
     }
-    // Another type of the module can have the same name as the global one.
-    this.#fileType ??=
-      this.#names.unique("File") === "File" ? "File" : "InstanceType<typeof globalThis.File>";
-    return this.#fileType;
+    return this.#global("File");
+  }
+
+  /** A global class. Another type of the module can have the same name. */
+  #global(name: string): string {
+    const known = this.#globals.get(name);
+    if (known) return known;
+    const text =
+      this.#names.unique(name) === name ? name : `InstanceType<typeof globalThis.${name}>`;
+    this.#globals.set(name, text);
+    return text;
   }
 
   /** The expression of `@tsType`, with its first name imported when it has a module. */
@@ -587,6 +671,9 @@ class Renderer {
   #propertyText(property: ModelProperty, scope: string[]): string {
     const tsType = getTsType(this.#program, property);
     if (tsType) return this.#tsType(tsType);
+    if (this.#fileBodies.has(property) && !getTsType(this.#program, property.type)) {
+      return this.#global("Blob");
+    }
     const encode = getEncode(this.#program, property);
     return encode ? this.#encoded(property.type, encode, scope) : this.#text(property.type, scope);
   }

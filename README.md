@@ -67,6 +67,7 @@ Types describe the JSON representation of your API, so you can use them for the 
 | numeric types, including `int64` and `decimal` | `number`                                                 |
 | dates, times, `duration`, `bytes`, `url`       | `string`                                                 |
 | a template instance, such as `Page<Pet>`       | written out in place                                     |
+| `op`, `interface`                              | an `interface`, see [Operations](#operations)            |
 | `namespace A { }`                              | `namespace A { }`                                        |
 | `/** */`, `@doc`                               | JSDoc                                                    |
 
@@ -75,11 +76,37 @@ Types describe the JSON representation of your API, so you can use them for the 
 - `@encode` and `@encodedName("application/json", …)` are applied.
 - Each `.tsp` file exports the types that it declares. A `namespace X;` at the top of a file is not
   part of the names.
-- Templates, `alias`, `op` and `interface` are not exported.
+- Templates and `alias` are not exported.
 - Types of libraries such as `@typespec/http` are written out where they are used.
 - `@visibility` is ignored: all properties are included.
 
 Only `import type` works. There are no values to import at run time, not even for an `enum`.
+
+### Operations
+
+An `op` has the type of its `input`, and an `interface` has a member for each of its operations.
+
+```typespec
+op listPets(@query limit?: integer = 20): Pet[];
+
+interface Groups {
+  delete(@path id: string): void;
+}
+```
+
+```ts
+import type { Groups, listPets } from "./api/main.tsp";
+
+type Sent = listPets["input"]; // { limit?: number }
+type Received = listPets["parsed"]; // { limit: number }
+type GroupId = Groups["delete"]["input"]["id"];
+```
+
+- `input` is what a client sends. It has all parameters together, whether they are in the path, the
+  query, a header or the body. The `Content-Type` header is left out.
+- `parsed` is what a server has once it filled in the default values. This does not reach into nested models.
+- A `@body` parameter keeps its name. Spread it, as in `...Pet`, to put its properties next to the others.
+- A `@body` that is a `File` of `@typespec/http` is a `Blob`.
 
 ## Use your own TypeScript types
 
