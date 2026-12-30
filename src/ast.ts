@@ -1,0 +1,12 @@
+// The AST entry point of the compiler has no stability guarantee, so every use of it goes through here.
+export { SyntaxKind } from "@typespec/compiler/ast";
+export type {
+  EnumStatementNode,
+  IdentifierNode,
+  ModelStatementNode,
+  NamespaceStatementNode,
+  Node,
+  ScalarStatementNode,
+  TypeSpecScriptNode,
+  UnionStatementNode,
+} from "@typespec/compiler/ast";

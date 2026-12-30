@@ -131,3 +131,39 @@ export const bad: number = createdAt({ name: "", createdAt: "" });`,
     "consumer/index.ts(2,14): error TS2322: Type 'string' is not assignable to type 'number'.",
   );
 });
+
+test("generated modules are valid TypeScript", async () => {
+  const project = createFixture({
+    "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp" }, { declaration: true }),
+    "src/main.tsp": `
+      import "./other.tsp";
+      namespace Shop;
+      model \`delete\` { \`content-type\`: string; }
+      model Pet { x: Admin.Pet; y: Admin.Audit.Log; other: Other.Pet; }
+      namespace Admin {
+        model Pet { outer: Shop.Pet; self?: Admin.Pet; }
+        namespace Audit { model Log { outer: Shop.Pet; } }
+      }
+      model Tree<T> { value: T; children: Tree<T>[]; }
+      model Forest { trees: Tree<string>[]; }
+      model Base { id: string; count: numeric; }
+      model Open extends Base { ...Record<string>; flag?: boolean; }
+      model Closed extends Base { count: int32; }
+      enum Kind { A: "a", B: "b" }
+      model A { kind: Kind.A; a: string; }
+      model B { kind: Kind.B; b: string; }
+      union Either { A, B }
+    `,
+    "src/other.tsp": `namespace Other; model Pet { name: string; }`,
+    "src/index.ts": `
+      import type { Closed, Either, Forest, Open, Pet, delete_ } from "./main.tsp";
+      export const names = (pet: Pet): string => pet.x.outer.y.outer.other.name;
+      export const leaf = (forest: Forest) => forest.trees[0]!.children[0]!.value.length;
+      export const open: Open = { id: "", count: 1, flag: true, more: "x" };
+      export const closed: Closed = { id: "", count: 1 };
+      export const narrow = (either: Either) => (either.kind === "a" ? either.a : either.b);
+      export const type = (value: delete_) => value["content-type"];
+    `,
+  });
+  expect(await project.tsc()).toBe("");
+});
