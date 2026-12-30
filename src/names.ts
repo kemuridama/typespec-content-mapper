@@ -2,9 +2,11 @@ import type { Enum, Model, Scalar, Union } from "@typespec/compiler";
 import {
   SyntaxKind,
   type EnumStatementNode,
+  type InterfaceStatementNode,
   type ModelStatementNode,
   type NamespaceStatementNode,
   type Node,
+  type OperationStatementNode,
   type ScalarStatementNode,
   type TypeSpecScriptNode,
   type UnionStatementNode,
@@ -19,13 +21,16 @@ export type DeclarationNode =
   | EnumStatementNode
   | UnionStatementNode;
 
+/** Operations, which are exported but never referred to by other types. */
+export type OperationsNode = OperationStatementNode | InterfaceStatementNode;
+
 /** A namespace block, which becomes a TypeScript namespace. */
 export interface NamespaceBlock {
   node: NamespaceStatementNode;
   items: Item[];
 }
 
-export type Item = DeclarationNode | NamespaceBlock;
+export type Item = DeclarationNode | OperationsNode | NamespaceBlock;
 
 /** Exported declarations of a file in source order. A file-level `namespace X;` adds no nesting. */
 export function fileItems(script: TypeSpecScriptNode): Item[] {
@@ -37,6 +42,8 @@ function nodeItems(node: Node): Item[] {
     case SyntaxKind.ModelStatement:
     case SyntaxKind.UnionStatement:
     case SyntaxKind.ScalarStatement:
+    case SyntaxKind.OperationStatement:
+    case SyntaxKind.InterfaceStatement:
       // A template has no type of its own until it is instantiated.
       return node.templateParameters.length > 0 ? [] : [node];
     case SyntaxKind.EnumStatement:

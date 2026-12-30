@@ -80,6 +80,10 @@ test("models", async () => {
       extra: string;
     }
     export type Names = string[];
+    export interface read {
+      input: {};
+      parsed: read["input"];
+    }
     "
   `);
 });
@@ -275,6 +279,12 @@ test("namespace blocks become namespaces", async () => {
       export namespace B {
         export interface C {
         }
+      }
+    }
+    export namespace OnlyOps {
+      export interface ping {
+        input: {};
+        parsed: ping["input"];
       }
     }
     type Pet$1 = Pet;

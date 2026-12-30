@@ -3,9 +3,11 @@ export { SyntaxKind } from "@typespec/compiler/ast";
 export type {
   EnumStatementNode,
   IdentifierNode,
+  InterfaceStatementNode,
   ModelStatementNode,
   NamespaceStatementNode,
   Node,
+  OperationStatementNode,
   ScalarStatementNode,
   TypeSpecScriptNode,
   UnionStatementNode,
