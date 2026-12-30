@@ -1,0 +1,85 @@
+name: Prepare release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: How to raise the version
+        type: choice
+        options: [prerelease, prepatch, preminor, premajor, patch, minor, major]
+        default: prerelease
+      preid:
+        description: Name of the prerelease, only used by the pre* options
+        type: choice
+        options: [alpha, beta, rc]
+        default: alpha
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: prepare-release
+
+# Also fails when a command inside a pipe fails
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pull-request:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Raise the version
+        run: npm version "$BUMP" --preid "$PREID" --no-git-tag-version --ignore-scripts
+        env:
+          BUMP: ${{ inputs.bump }}
+          PREID: ${{ inputs.preid }}
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          branch="release/v$version"
+          title="Release v$version"
+
+          open=$(gh pr list --head "$branch" --state open --json url --jq '.[].url')
+          if [ -n "$open" ]; then
+            echo "::notice::$open is already open"
+            exit 0
+          fi
+
+          # Start from main again when an earlier run left the branch behind
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --silent 2>/dev/null; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$branch" -f sha="$GITHUB_SHA" -F force=true --silent
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA" --silent
+          fi
+
+          # main requires signed commits. GitHub signs the ones that are created through this API.
+          jq -n \
+            --arg repo "$GITHUB_REPOSITORY" --arg branch "$branch" --arg head "$GITHUB_SHA" --arg title "$title" \
+            --rawfile package package.json --rawfile lock package-lock.json \
+            '{
+              query: "mutation ($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { url } } }",
+              variables: { input: {
+                branch: { repositoryNameWithOwner: $repo, branchName: $branch },
+                expectedHeadOid: $head,
+                message: { headline: $title },
+                fileChanges: { additions: [
+                  { path: "package.json", contents: ($package | @base64) },
+                  { path: "package-lock.json", contents: ($lock | @base64) }
+                ] }
+              } }
+            }' | gh api graphql --input -
+
+          gh pr create --base main --head "$branch" --title "$title" \
+            --body "Merging this pull request stages \`$version\` on npm, and creates the tag and the GitHub release. Approve it on npmjs.com to make it public."

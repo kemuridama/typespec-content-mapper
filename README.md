@@ -18,11 +18,15 @@ const pet: Pet = { name: "Tama" };
 ```
 
 > [!NOTE]
-> This package is under development and not published yet.
+> This is an alpha version. Anything can change between releases, so pin the exact version.
 
 ## Setup
 
 You need Node.js 22.18, TypeScript 7.1 and `@typespec/compiler` 1.19, or newer versions of them.
+
+```sh
+npm install --save-dev --save-exact typespec-content-mapper@alpha
+```
 
 ```jsonc
 // tsconfig.json
@@ -138,6 +142,15 @@ npm run lint        # oxlint
 npm run typecheck
 npm test
 ```
+
+### Release
+
+1. Run the [Prepare release](https://github.com/kemuridama/typespec-content-mapper/actions/workflows/prepare-release.yml)
+   workflow and choose how to raise the version. It opens a pull request.
+2. Merge the pull request. This stages the version on npm, and creates the tag and the GitHub release.
+3. Approve the staged version on npmjs.com with two-factor authentication. It is public from then on.
+
+Prereleases such as `0.1.0-alpha.0` get the dist-tag `alpha`, other versions get `latest`.
 
 ## License
 
