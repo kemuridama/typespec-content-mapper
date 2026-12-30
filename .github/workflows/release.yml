@@ -68,9 +68,6 @@ jobs:
       - run: npm stage publish --tag "$DIST_TAG" --access public --provenance
         env:
           DIST_TAG: ${{ needs.version.outputs.dist-tag }}
-          # A stage-only token, only for the first release: a trusted publisher needs an existing package.
-          # npm prefers trusted publishing once it is configured.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   github-release:
     needs: [version, publish]
