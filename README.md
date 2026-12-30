@@ -126,6 +126,23 @@ enum Kind {
 When a value exists on only one side, type checking fails and points at the `enum`. This also works
 for a `union` of literals, but not for one that includes `string`, because it accepts any value.
 
+## Bundle with tsdown or Rolldown
+
+To build JavaScript and declaration files together, add the plugin of this package. Without it, the
+bundler reads `.tsp` files as JavaScript and fails.
+
+```ts
+// tsdown.config.ts
+import { defineConfig } from "tsdown";
+import { typespec } from "typespec-content-mapper/rolldown";
+
+export default defineConfig({
+  entry: "./src/index.ts",
+  dts: { tsgo: { runExternalCode: true } },
+  plugins: [typespec()],
+});
+```
+
 ## Limitations
 
 - Unsaved changes to a `.tsp` file only affect the types of that file. Save it to update the files
