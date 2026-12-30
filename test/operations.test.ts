@@ -42,6 +42,8 @@ test("operations have the type of their input", async () => {
       parsed: updatePet["input"] & {
         dryRun: boolean;
       };
+      output: { status: 204; body: undefined };
+      error: never;
     }
     export interface whole {
       input: {
@@ -49,16 +51,104 @@ test("operations have the type of their input", async () => {
         pet: Pet;
       };
       parsed: whole["input"];
+      output: { status: 204; body: undefined };
+      error: never;
     }
     export interface uploadFile {
       input: {
         file: Blob;
       };
       parsed: uploadFile["input"];
+      output: { status: 204; body: undefined };
+      error: never;
     }
     export interface delete_ {
       input: {};
       parsed: delete_["input"];
+      output: { status: 204; body: undefined };
+      error: never;
+    }
+    "
+  `);
+});
+
+test("operations have the types of their responses", async () => {
+  expect(
+    await renderText(`
+      import "@typespec/http";
+      using Http;
+      model Pet { name: string; }
+      @error model NotFound { @statusCode _: 404; message: string; }
+      @error model Failure { code: int32; }
+      @route("/a") @post op create(): { @statusCode _: 201; @header etag: string; @body pet: Pet } | NotFound | Failure;
+      @route("/b") op either(): { @statusCode _: 200 | 202; @body pet: Pet } | NoContentResponse;
+      @route("/c") op wrapped(): Pet | { @statusCode _: 409; @body error: Failure };
+      @route("/d") op ranged(): { @minValue(500) @maxValue(599) @statusCode _: int32; note: string };
+      @route("/e") op list(): Pet[];
+      @route("/f") op download(): File;
+      @route("/g") op unmarked(): { @statusCode _: 400; reason: string };
+      @route("/h") interface Pets { remove(): void; }
+    `),
+  ).toMatchInlineSnapshot(`
+    "export interface Pet {
+      name: string;
+    }
+    export interface NotFound {
+      _: 404;
+      message: string;
+    }
+    export interface Failure {
+      code: number;
+    }
+    export interface create {
+      input: {};
+      parsed: create["input"];
+      output: { status: 201; body: Pet };
+      error: { status: 404; body: { message: string } } | { status: number; body: Failure };
+    }
+    export interface either {
+      input: {};
+      parsed: either["input"];
+      output: { status: 200; body: Pet } | { status: 202; body: Pet } | { status: 204; body: undefined };
+      error: never;
+    }
+    export interface wrapped {
+      input: {};
+      parsed: wrapped["input"];
+      output: { status: 200; body: Pet };
+      error: { status: 409; body: Failure };
+    }
+    export interface ranged {
+      input: {};
+      parsed: ranged["input"];
+      output: { status: number; body: { note: string } };
+      error: never;
+    }
+    export interface list {
+      input: {};
+      parsed: list["input"];
+      output: { status: 200; body: Pet[] };
+      error: never;
+    }
+    export interface download {
+      input: {};
+      parsed: download["input"];
+      output: { status: 200; body: Blob };
+      error: never;
+    }
+    export interface unmarked {
+      input: {};
+      parsed: unmarked["input"];
+      output: { status: 400; body: { reason: string } };
+      error: never;
+    }
+    export interface Pets {
+      remove: {
+        input: {};
+        parsed: Pets["remove"]["input"];
+        output: { status: 204; body: undefined };
+        error: never;
+      };
     }
     "
   `);
@@ -170,4 +260,22 @@ test("editors find operations and their parameters", async () => {
   expect(await server.rename("src/index.ts", "input.|limit", "count")).toEqual(renamed);
   expect(await server.rename("src/index.ts", "value.|limit", "count")).toEqual(renamed);
   expect(await server.rename("src/main.tsp", "|limit", "count")).toEqual(renamed);
+});
+
+test("a route that returns another status is an error", async () => {
+  const project = createFixture({
+    "src/main.tsp": `
+      import "@typespec/http";
+      using Http;
+      model Pet { name: string; }
+      op createPet(name: string): { @statusCode _: 201; @body pet: Pet };
+    `,
+    "src/index.ts": `
+      import type { createPet } from "./main.tsp";
+      export const right = (): createPet["output"] => ({ status: 201, body: { name: "" } });
+      export const wrong = (): createPet["output"] => ({ status: 200, body: { name: "" } });
+    `,
+  });
+  const output = await project.tsc();
+  expect(output.match(/error TS\d+/g)).toEqual(["error TS2322"]);
 });
