@@ -7,16 +7,48 @@
     "type": "git",
     "url": "git+https://github.com/kemuridama/typespec-content-mapper.git"
   },
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "scripts": {
-    "lint": "oxlint --no-error-on-unmatched-pattern",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "format": "oxfmt",
-    "format:check": "oxfmt --check"
+    "format:check": "oxfmt --check",
+    "test": "npm run build && vitest run",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "ts-content-mapper": "^0.2.0"
   },
   "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@typespec/compiler": "^1.19.0",
+    "@typespec/http": "^1.19.0",
     "oxfmt": "^0.85.0",
-    "oxlint": "^1.100.0"
+    "oxlint": "^1.100.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "peerDependencies": {
+    "@typespec/compiler": "^1.19.0",
+    "typescript": ">=7.1.0"
+  },
+  "typescript": {
+    "contentMapper": {
+      "compilerOptions": [],
+      "dynamicConfig": true,
+      "exec": [
+        "node",
+        "dist/server.js"
+      ],
+      "extensions": [
+        ".tsp"
+      ]
+    }
   },
   "engines": {
     "node": ">=22.18.0"
