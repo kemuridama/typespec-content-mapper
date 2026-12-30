@@ -1,0 +1,355 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { expect, onTestFinished, test } from "vitest";
+import { compileProject } from "../src/project.ts";
+import { render } from "../src/render.ts";
+
+/** Renders `main.tsp`, or the file named by `target`. */
+async function renderFiles(files: Record<string, string>, target = "main.tsp"): Promise<string> {
+  const tmp = join(import.meta.dirname, ".tmp");
+  mkdirSync(tmp, { recursive: true });
+  const dir = mkdtempSync(join(tmp, "render-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  }
+  const compilation = await compileProject(join(dir, "main.tsp"));
+  expect(compilation.program.diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual([]);
+  const file = compilation.locate(join(dir, target))!;
+  return render(compilation.program, file, "utf-16").builder.text.replace(/export \{\};\n$/, "");
+}
+
+const renderText = (text: string) => renderFiles({ "main.tsp": text });
+
+test("models", async () => {
+  expect(
+    await renderText(`
+      namespace Shop;
+      /** A pet. */
+      model Pet {
+        /**
+         * Shown in lists.
+         * Not unique.
+         */
+        name: string;
+        nickname?: string;
+        \`content-type\`: "a" | "b";
+        tags: string[];
+        matrix: int32[][];
+        mixed: (string | int32)[];
+        parent: Pet | null;
+        scores: Record<float32>;
+        owner: { id: string; age?: int32 };
+        pair: [string, int32];
+        anything: unknown;
+        fixed: true;
+        ratio: 1.5;
+        gone: never;
+      }
+      model Empty {}
+      model Dog extends Pet { barks: boolean; }
+      model Copy is Pet { extra: string; }
+      model Names is string[];
+      op read(): Pet;
+    `),
+  ).toMatchInlineSnapshot(`
+    "/** A pet. */
+    export interface Pet {
+      /**
+       * Shown in lists.
+       * Not unique.
+       */
+      name: string;
+      nickname?: string;
+      "content-type": "a" | "b";
+      tags: string[];
+      matrix: number[][];
+      mixed: (string | number)[];
+      parent: Pet | null;
+      scores: { [key: string]: number };
+      owner: { id: string; age?: number };
+      pair: [string, number];
+      anything: unknown;
+      fixed: true;
+      ratio: 1.5;
+    }
+    export interface Empty {
+    }
+    export interface Dog extends Pet {
+      barks: boolean;
+    }
+    /** A pet. */
+    export interface Copy {
+      /**
+       * Shown in lists.
+       * Not unique.
+       */
+      name: string;
+      nickname?: string;
+      "content-type": "a" | "b";
+      tags: string[];
+      matrix: number[][];
+      mixed: (string | number)[];
+      parent: Pet | null;
+      scores: { [key: string]: number };
+      owner: { id: string; age?: number };
+      pair: [string, number];
+      anything: unknown;
+      fixed: true;
+      ratio: 1.5;
+      extra: string;
+    }
+    export type Names = string[];
+    "
+  `);
+});
+
+test("scalars follow the JSON representation", async () => {
+  expect(
+    await renderText(`
+      scalar Id extends string;
+      scalar UserId extends Id;
+      scalar Opaque;
+      @encode("unixTimestamp", int32) scalar Epoch extends utcDateTime;
+      model All {
+        id: UserId; opaque: Opaque; epoch: Epoch;
+        i64: int64; price: decimal; f: float32; b: boolean; url: url; bytes: bytes;
+        date: plainDate; time: plainTime; utc: utcDateTime; offset: offsetDateTime; dur: duration;
+        unix: unixTimestamp32;
+        @encode(string) big: int64;
+        @encode("unixTimestamp", int32) at: utcDateTime | null;
+        @encode("seconds", float32) took?: duration;
+        @encode(ArrayEncoding.commaDelimited) list: string[];
+        @encodedName("application/json", "json_name") renamed: string;
+      }
+    `),
+  ).toMatchInlineSnapshot(`
+    "export type Id = string;
+    export type UserId = string;
+    export type Opaque = unknown;
+    export type Epoch = number;
+    export interface All {
+      id: UserId;
+      opaque: Opaque;
+      epoch: Epoch;
+      i64: number;
+      price: number;
+      f: number;
+      b: boolean;
+      url: string;
+      bytes: string;
+      date: string;
+      time: string;
+      utc: string;
+      offset: string;
+      dur: string;
+      unix: number;
+      big: string;
+      at: number | null;
+      took?: number;
+      list: string;
+      json_name: string;
+    }
+    "
+  `);
+});
+
+test("enums and unions", async () => {
+  expect(
+    await renderText(`
+      /** Kind of user. */
+      enum Kind { Member: "member", Admin: "admin", other }
+      enum Level { Low: 1, High: 2 }
+      enum Wire { @encodedName("application/json", "ready") READY }
+      union Shape { circle: "circle", "square", string }
+      union Account { Admin, Member }
+      model Admin { kind: Kind.Admin; level: Level; }
+      model Member { kind: Kind.Member; shape: Shape; }
+      @discriminated union Event { admin: Admin, member: Member }
+      @discriminated(#{ envelope: "none" }) union Flat { x: X, y: Y }
+      model X { kind: "x" } model Y { kind: "y" }
+    `),
+  ).toMatchInlineSnapshot(`
+    "/** Kind of user. */
+    export type Kind = "member" | "admin" | "other";
+    export type Level = 1 | 2;
+    export type Wire = "ready";
+    export type Shape = "circle" | "square" | string;
+    export type Account = Admin | Member;
+    export interface Admin {
+      kind: "admin";
+      level: Level;
+    }
+    export interface Member {
+      kind: "member";
+      shape: Shape;
+    }
+    export type Event = { kind: "admin"; value: Admin } | { kind: "member"; value: Member };
+    export type Flat = X | Y;
+    export interface X {
+      kind: "x";
+    }
+    export interface Y {
+      kind: "y";
+    }
+    "
+  `);
+});
+
+test("templates are expanded", async () => {
+  expect(
+    await renderText(`
+      model Page<T> { items: T[]; next?: string; }
+      model Tree<T> { value: T; children: Tree<T>[]; }
+      union Nested<T> { T, Nested<T>[] }
+      model Pet { name: string; }
+      model PetPage is Page<Pet>;
+      model NamedPage extends Page<Pet> { title: string; }
+      model Uses { page: Page<Pet>; tree: Tree<Pet>; nested: Nested<int32>; partial: OptionalProperties<Pet>; }
+    `),
+  ).toMatchInlineSnapshot(`
+    "export interface Pet {
+      name: string;
+    }
+    export interface PetPage {
+      items: Pet[];
+      next?: string;
+    }
+    export interface NamedPage {
+      items: Pet[];
+      next?: string;
+      title: string;
+    }
+    export interface Uses {
+      page: { items: Pet[]; next?: string };
+      tree: Tree;
+      nested: Nested;
+      partial: { name?: string };
+    }
+    type Tree = { value: Pet; children: Tree[] };
+    type Nested = number | Nested[];
+    "
+  `);
+});
+
+test("index signatures accept the declared properties", async () => {
+  expect(
+    await renderText(`
+      model Open { ...Record<string>; count?: int32; }
+      model Strict is Record<string> { name: string; }
+      model Derived extends Strict { more?: string; }
+      model Any is Record<unknown> { name: string; }
+    `),
+  ).toMatchInlineSnapshot(`
+    "export interface Open {
+      count?: number;
+      [key: string]: string | number | undefined;
+    }
+    export interface Strict {
+      name: string;
+      [key: string]: string;
+    }
+    export interface Derived {
+      name: string;
+      more?: string;
+      [key: string]: string | undefined;
+    }
+    export interface Any {
+      name: string;
+      [key: string]: unknown;
+    }
+    "
+  `);
+});
+
+test("namespace blocks become namespaces", async () => {
+  expect(
+    await renderText(`
+      namespace Shop;
+      model Pet { x: Admin.Pet; y: Admin.Audit.Log; }
+      namespace Admin {
+        model Pet { outer: Shop.Pet; self: Admin.Pet; }
+        namespace Audit { model Log { pet: Pet; outer: Shop.Pet; } }
+      }
+      namespace A.B { model C {} }
+      namespace OnlyOps { op ping(): void; }
+    `),
+  ).toMatchInlineSnapshot(`
+    "export interface Pet {
+      x: Admin.Pet;
+      y: Admin.Audit.Log;
+    }
+    export namespace Admin {
+      export interface Pet {
+        outer: Pet$1;
+        self: Pet;
+      }
+      export namespace Audit {
+        export interface Log {
+          pet: Pet;
+          outer: Pet$1;
+        }
+      }
+    }
+    export namespace A {
+      export namespace B {
+        export interface C {
+        }
+      }
+    }
+    type Pet$1 = Pet;
+    "
+  `);
+});
+
+test("references to other files are imported without name clashes", async () => {
+  const files = {
+    "main.tsp": `import "./a/pet.tsp"; import "./b/pet.tsp"; import "./user.tsp";`,
+    "a/pet.tsp": `namespace A; model Pet {} enum Color { red, blue }`,
+    "b/pet.tsp": `namespace B; model Pet {} namespace Inner { model Deep {} }`,
+    "user.tsp": `namespace C; model Pet { a: A.Pet; b: B.Pet; deep: B.Inner.Deep; red: A.Color.red; }`,
+  };
+  expect(await renderFiles(files, "user.tsp")).toMatchInlineSnapshot(`
+    "export interface Pet {
+      a: Pet$1;
+      b: Pet$2;
+      deep: Inner.Deep;
+      red: "red";
+    }
+    import type { Pet as Pet$1 } from "./a/pet.tsp";
+    import type { Pet as Pet$2, Inner } from "./b/pet.tsp";
+    "
+  `);
+});
+
+test("names that TypeScript cannot declare are adjusted", async () => {
+  expect(
+    await renderText("model `my-model` {} model `delete` { a: `my-model`; constructor: string; }"),
+  ).toMatchInlineSnapshot(`
+    "export interface my_model {
+    }
+    export interface delete_ {
+      a: my_model;
+      constructor: string;
+    }
+    "
+  `);
+});
+
+test("library types are expanded in place", async () => {
+  expect(
+    await renderText(`
+      import "@typespec/http";
+      model Failure { ...TypeSpec.Http.NotFoundResponse; auth: TypeSpec.Http.AuthType; body: TypeSpec.Http.File; }
+    `),
+  ).toMatchInlineSnapshot(`
+    "export interface Failure {
+      /** The status code. */
+      statusCode: 404;
+      auth: "http" | "apiKey" | "oauth2" | "openIdConnect" | "noAuth";
+      body: { contentType?: string; filename?: string; contents: string };
+    }
+    "
+  `);
+});
