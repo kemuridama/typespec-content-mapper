@@ -42,6 +42,9 @@ jobs:
           esac
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - run: npm ci --ignore-scripts
-      - run: npm publish --tag "$DIST_TAG"
+      - run: npm publish --tag "$DIST_TAG" --access public --provenance
         env:
           DIST_TAG: ${{ steps.version.outputs.tag }}
+          # Only for the first release: a trusted publisher needs an existing package.
+          # npm prefers trusted publishing once it is configured.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
