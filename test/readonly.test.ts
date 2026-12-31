@@ -42,14 +42,14 @@ test("makes properties readonly", async () => {
         readonly limit?: number;
         readonly pets: Pet[];
       };
-      inputParsed: create["input"] & {
+      parsedInput: create["input"] & {
         readonly limit: number;
       };
       output: { readonly status: 200; readonly body: Pet[] | null };
       error: never;
     }
     export type CreateInput = create["input"];
-    export type CreateInputParsed = create["inputParsed"];
+    export type CreateParsedInput = create["parsedInput"];
     export type CreateOutput = create["output"];
     export type CreateError = create["error"];
     "
@@ -82,14 +82,14 @@ test("makes arrays readonly", async () => {
         limit?: number;
         pets: readonly Pet[];
       };
-      inputParsed: create["input"] & {
+      parsedInput: create["input"] & {
         limit: number;
       };
       output: { status: 200; body: readonly Pet[] | null };
       error: never;
     }
     export type CreateInput = create["input"];
-    export type CreateInputParsed = create["inputParsed"];
+    export type CreateParsedInput = create["parsedInput"];
     export type CreateOutput = create["output"];
     export type CreateError = create["error"];
     "
