@@ -1,19 +1,28 @@
 import { getDirectoryPath, getRelativePathFromDirectory, normalizePath } from "@typespec/compiler";
 import { runContentMapper, type ContentMapperDiagnostic } from "ts-content-mapper";
 import { compileProject, resolveEntrypoint, type Compilation } from "./project.ts";
-import { render } from "./render.ts";
+import { DECLARATION_KINDS, render, type DeclarationKind } from "./render.ts";
 
 interface Options {
   /** Root `.tsp` file of the TypeSpec program, relative to `tsconfig.json`. */
   entrypoint?: string;
+  /** Whether models and operations are an `interface` or a `type`. Defaults to `interface`. */
+  declarationKind?: DeclarationKind;
 }
 
 interface Project {
+  declarationKind: DeclarationKind;
   entrypoint?: string;
   compilation?: Compilation;
 }
 
-const DiagnosticCode = { TypeSpec: 1, Unreachable: 2, Entrypoint: 3, Program: 4 } as const;
+const DiagnosticCode = {
+  TypeSpec: 1,
+  Unreachable: 2,
+  Entrypoint: 3,
+  Program: 4,
+  DeclarationKind: 5,
+} as const;
 
 // stdout carries the protocol, so nothing that runs in this process may print to it.
 console.log = console.info = console.debug = console.error;
@@ -22,10 +31,21 @@ runContentMapper<Options, Project>({
   diagnosticSource: "tsp",
 
   async openProject({ configFileName, options }) {
+    const declarationKind = options?.declarationKind ?? "interface";
+    if (!DECLARATION_KINDS.includes(declarationKind)) {
+      const error = `'declarationKind' must be ${DECLARATION_KINDS.map((kind) => `'${kind}'`).join(" or ")}.`;
+      return {
+        project: { declarationKind: "interface" },
+        configIdentity: `error:${error}`,
+        optionDiagnostics: [
+          { path: ["declarationKind"], messageText: error, code: DiagnosticCode.DeclarationKind },
+        ],
+      };
+    }
     const entrypoint = resolveEntrypoint(configFileName, options?.entrypoint);
     if ("error" in entrypoint) {
       return {
-        project: {},
+        project: { declarationKind },
         configIdentity: `error:${entrypoint.error}`,
         optionDiagnostics: [
           {
@@ -40,8 +60,8 @@ runContentMapper<Options, Project>({
     const baseDir = getDirectoryPath(normalizePath(configFileName));
     const [error] = compilation.errors();
     return {
-      project: { entrypoint: entrypoint.path, compilation },
-      configIdentity: compilation.identity(baseDir),
+      project: { declarationKind, entrypoint: entrypoint.path, compilation },
+      configIdentity: `${declarationKind}:${compilation.identity(baseDir)}`,
       watchedFiles: compilation.watchedFiles,
       // Each error is reported in its own file too, but only if TypeScript loads that file.
       ...(error && {
@@ -57,9 +77,9 @@ runContentMapper<Options, Project>({
   },
 
   async transform({ fileName, content }, { project, positionEncoding }) {
-    const { entrypoint } = project;
+    const { declarationKind, entrypoint } = project;
     let { compilation } = project;
-    // The entry point problem is already reported on tsconfig.json.
+    // A problem with the options is already reported on tsconfig.json.
     if (!entrypoint || !compilation) return { text: "export {};\n", extension: ".ts" };
 
     let path = compilation.locate(fileName);
@@ -83,7 +103,12 @@ runContentMapper<Options, Project>({
       };
     }
 
-    const { builder, position } = render(compilation.program, path, positionEncoding);
+    const { builder, position } = render(
+      compilation.program,
+      path,
+      positionEncoding,
+      declarationKind,
+    );
     const diagnostics = compilation
       .errors()
       .filter((error) => error.file === path)
