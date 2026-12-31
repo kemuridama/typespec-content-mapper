@@ -73,6 +73,7 @@ Types describe the JSON representation of your API, so you can use them for the 
 | `op`, `interface`                              | an `interface`, see [Operations](#operations)            |
 | `namespace A { }`                              | `namespace A { }`                                        |
 | `/** */`, `@doc`                               | JSDoc                                                    |
+| `#deprecated`                                  | `@deprecated` in JSDoc, but not for members of an `enum` |
 
 - `HttpPart<T>` of `@typespec/http` is the type of its content. `HttpPart<File>` is the global `File`,
   which needs `"dom"` in `lib` or a package such as `@types/node`.
