@@ -57,6 +57,7 @@ Read the documentation at **<https://typespec-content-mapper.kemuridama.jp/>**.
 - [Getting started](https://typespec-content-mapper.kemuridama.jp/getting-started/)
 - [Operations](https://typespec-content-mapper.kemuridama.jp/guides/operations/): the method, path, input and output of your API as types
 - [Custom types](https://typespec-content-mapper.kemuridama.jp/guides/custom-types/): `@tsType`, branded types and constants
+- [Zod and Valibot](https://typespec-content-mapper.kemuridama.jp/guides/schemas/): check that your schemas match the types
 - [tsdown and Rolldown](https://typespec-content-mapper.kemuridama.jp/guides/bundlers/)
 - [Type mapping](https://typespec-content-mapper.kemuridama.jp/reference/types/), [options](https://typespec-content-mapper.kemuridama.jp/reference/options/) and [limitations](https://typespec-content-mapper.kemuridama.jp/reference/limitations/)
 
