@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { createFixture } from "./fixture.ts";
+import { createFixture, tsconfig } from "./fixture.ts";
 import { LanguageServer } from "./lsp.ts";
 import { renderFiles, renderText } from "./render.ts";
 
@@ -651,4 +651,27 @@ test("operations have their method and path", async () => {
   expect(output.match(/error .*/g)).toEqual([
     `error TS2322: Type '"post"' is not assignable to type '"get"'.`,
   ]);
+});
+
+test("the parameters of a path can start with a colon", async () => {
+  const files = {
+    "src/index.ts": `
+      import type { MovePath } from "./main.tsp";
+      export const path: MovePath = "/pets/:petId/to/:owner-id";
+    `,
+    "src/main.tsp": `
+      import "@typespec/http";
+      using Http;
+      @route("/pets/{petId}/to/{owner-id}")
+      op move(@path petId: string, @path \`owner-id\`: string, @query dryRun?: boolean): void;
+    `,
+  };
+  const project = createFixture(files);
+  expect(await project.tsc("-b")).toContain(`"/pets/{petId}/to/{owner-id}"`);
+  project.write({ "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp", pathStyle: "colon" }) });
+  expect(await project.tsc("-b")).toBe("");
+  project.write({ "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp", pathStyle: ":id" }) });
+  expect(await project.tsc()).toMatch(
+    /^tsconfig\.json\(1,\d+\): error tsp5: 'pathStyle' must be 'braces' or 'colon'\./,
+  );
 });

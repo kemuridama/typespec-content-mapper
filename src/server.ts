@@ -1,7 +1,7 @@
 import { getDirectoryPath, getRelativePathFromDirectory, normalizePath } from "@typespec/compiler";
 import { type ContentMapperDiagnostic, runContentMapper } from "ts-content-mapper";
 import { type Compilation, compileProject, resolveEntrypoint } from "./project.ts";
-import { DECLARATION_KINDS, render, type RenderOptions } from "./render.ts";
+import { DECLARATION_KINDS, PATH_STYLES, render, type RenderOptions } from "./render.ts";
 
 interface Options extends RenderOptions {
   /** Root `.tsp` file of the TypeSpec program, relative to `tsconfig.json`. */
@@ -25,9 +25,13 @@ const DiagnosticCode = {
 const invalidOption = (
   options: Required<RenderOptions>,
 ): { name: string; error: string } | undefined => {
-  if (!DECLARATION_KINDS.includes(options.declarationKind)) {
-    const kinds = DECLARATION_KINDS.map((kind) => `'${kind}'`).join(" or ");
-    return { error: `'declarationKind' must be ${kinds}.`, name: "declarationKind" };
+  const choices = { declarationKind: DECLARATION_KINDS, pathStyle: PATH_STYLES } as const;
+  for (const name of ["declarationKind", "pathStyle"] as const) {
+    const values: readonly string[] = choices[name];
+    if (!values.includes(options[name])) {
+      const list = values.map((value) => `'${value}'`).join(" or ");
+      return { error: `'${name}' must be ${list}.`, name };
+    }
   }
   for (const name of ["readonlyProperties", "readonlyArrays"] as const) {
     if (typeof options[name] !== "boolean") {
@@ -46,10 +50,11 @@ runContentMapper<Options, Project>({
   async openProject({ configFileName, options }) {
     const {
       declarationKind = "interface",
+      pathStyle = "braces",
       readonlyProperties = false,
       readonlyArrays = false,
     } = options ?? {};
-    const renderOptions = { declarationKind, readonlyArrays, readonlyProperties };
+    const renderOptions = { declarationKind, pathStyle, readonlyArrays, readonlyProperties };
     const invalid = invalidOption(renderOptions);
     if (invalid) {
       return {

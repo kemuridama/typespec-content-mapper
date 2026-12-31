@@ -104,9 +104,15 @@ interface ObjectShape {
 export const DECLARATION_KINDS = ["interface", "type"] as const;
 export type DeclarationKind = (typeof DECLARATION_KINDS)[number];
 
+/** How the parameters in the path of an operation are written: `{id}` or `:id`. */
+export const PATH_STYLES = ["braces", "colon"] as const;
+export type PathStyle = (typeof PATH_STYLES)[number];
+
 export interface RenderOptions {
   /** Defaults to `interface`. */
   declarationKind?: DeclarationKind;
+  /** Defaults to `braces`. */
+  pathStyle?: PathStyle;
   /** Whether the properties of object types are `readonly`. */
   readonlyProperties?: boolean;
   /** Whether arrays and tuples are `readonly`. */
@@ -141,6 +147,7 @@ class Renderer {
   readonly #file: string;
   readonly #source: string;
   readonly #declarationKind: DeclarationKind;
+  readonly #pathStyle: PathStyle;
   /** Written in front of each property and each array, either `readonly ` or nothing. */
   readonly #propertyModifier: string;
   readonly #arrayModifier: string;
@@ -172,6 +179,7 @@ class Renderer {
     this.#program = program;
     this.#file = file;
     this.#declarationKind = options.declarationKind ?? "interface";
+    this.#pathStyle = options.pathStyle ?? "braces";
     this.#propertyModifier = options.readonlyProperties ? "readonly " : "";
     this.#arrayModifier = options.readonlyArrays ? "readonly " : "";
     this.#source = script.file.text;
@@ -378,8 +386,10 @@ class Renderer {
     const shape = this.#objectShape(parameters, false);
     const properties = shape.properties.filter((p) => !isContentType(this.#program, p));
     if (http) {
+      const route =
+        this.#pathStyle === "colon" ? http.path.replaceAll(/\{([^{}]+)\}/g, ":$1") : http.path;
       this.builder.append(`${indent}method: ${JSON.stringify(http.verb)};\n`);
-      this.builder.append(`${indent}path: ${JSON.stringify(http.path)};\n`);
+      this.builder.append(`${indent}path: ${JSON.stringify(route)};\n`);
     }
     this.builder.append(`${indent}input: {`);
     if (properties.length > 0 || shape.additional) {
