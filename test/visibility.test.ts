@@ -46,22 +46,26 @@ test("operations only have the properties that are visible", async () => {
     export type PetUpdate = Omit<Pet, "id" | "password">;
     export interface Pets {
       create: {
+        pathname: "/pets";
         input: {
           pet: PetCreate;
         };
         output: { status: 201; body: PetRead };
       };
       list: {
+        pathname: "/pets";
         input: {};
         output: { status: 200; body: PetRead[] };
       };
       read: {
+        pathname: \`/pets/\${string}\`;
         input: {
           id: string;
         };
         output: { status: 200; body: PetRead };
       };
       replace: {
+        pathname: "/pets";
         input: {
           password?: string;
           name: string;
@@ -69,12 +73,14 @@ test("operations only have the properties that are visible", async () => {
         output: { status: 204; body: undefined };
       };
       upload: {
+        pathname: "/pets/form";
         input: {
           body: { pet: PetCreate };
         };
         output: { status: 204; body: undefined };
       };
       update: {
+        pathname: \`/pets/\${string}\`;
         input: {
           id: string;
           pet: PetUpdate;
@@ -133,6 +139,7 @@ test("types with affected types inside have a variant too", async () => {
       name: string;
     }
     export interface read {
+      pathname: "/";
       input: {};
       output: { status: 200; body: { owner: AnyRead; all: PetsRead; map: ByNameRead; page: Page; same: Same } };
     }
@@ -147,6 +154,7 @@ test("variants are imported from the file of the type", async () => {
   };
   expect(relevant(await renderFiles(files))).toMatchInlineSnapshot(`
     "export interface read {
+      pathname: "/";
       input: {};
       output: { status: 200; body: Admin.PetRead[] };
     }
@@ -195,6 +203,7 @@ test("a declared type keeps the name of a variant", async () => {
     export interface NodeRead {
     }
     export interface read {
+      pathname: "/";
       input: {};
       output: { status: 200; body: { pet: { id: string; name: string }; omit: OmitRead; node: Node$1 } };
     }
