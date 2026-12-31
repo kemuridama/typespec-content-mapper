@@ -1,0 +1,82 @@
+/* All colors of the site. Starlight derives the rest from these variables. */
+
+:root {
+  /* Dark theme */
+  --sl-color-white: #e5eaef;
+  --sl-color-gray-1: #e5eaef;
+  --sl-color-gray-2: #d0d5d9;
+  --sl-color-gray-3: #9ba2a9;
+  --sl-color-gray-4: #6c7278;
+  --sl-color-gray-5: #3c4247;
+  --sl-color-gray-6: #24292e;
+  --sl-color-black: #15181b;
+
+  --sl-color-accent-low: #123a2b;
+  --sl-color-accent: #12a57a;
+  --sl-color-accent-high: #83d5b3;
+
+  --sl-color-blue-low: #163254;
+  --sl-color-blue: #2d89ef;
+  --sl-color-blue-high: #bbd9fe;
+  --sl-color-green-low: #0d3b26;
+  --sl-color-green: #16bb7a;
+  --sl-color-green-high: #aae6c4;
+  --sl-color-orange-low: #462b04;
+  --sl-color-orange: #d98a08;
+  --sl-color-orange-high: #f9cd9c;
+  --sl-color-purple-low: #372852;
+  --sl-color-purple: #9766e5;
+  --sl-color-purple-high: #dbcdfe;
+  --sl-color-red-low: #521f19;
+  --sl-color-red: #e74c3c;
+  --sl-color-red-high: #fec7bd;
+
+  --sl-color-bg-nav: #0f2a20;
+  --sl-color-bg-sidebar: var(--sl-color-bg);
+  --sl-color-hairline-shade: var(--sl-color-hairline);
+
+  --header-border: #123a2b;
+}
+
+:root[data-theme="light"] {
+  --sl-color-white: #24292d;
+  --sl-color-gray-1: #30363c;
+  --sl-color-gray-2: #48525a;
+  --sl-color-gray-3: #606d78;
+  --sl-color-gray-4: #7f93a1;
+  --sl-color-gray-5: #bac4cd;
+  --sl-color-gray-6: #dbe1e6;
+  --sl-color-gray-7: #f1f3f5;
+  --sl-color-black: #ffffff;
+
+  --sl-color-accent-low: #c2e8db;
+  --sl-color-accent: #0a6e50;
+  --sl-color-accent-high: #07533c;
+
+  --sl-color-blue-low: #c6defa;
+  --sl-color-blue: #2d89ef;
+  --sl-color-blue-high: #103462;
+  --sl-color-green-low: #c9eedb;
+  --sl-color-green: #26c281;
+  --sl-color-green-high: #10593b;
+  --sl-color-orange-low: #fce4c3;
+  --sl-color-orange: #f39c12;
+  --sl-color-orange-high: #653f05;
+  --sl-color-purple-low: #dfd1f4;
+  --sl-color-purple: #8a58d6;
+  --sl-color-purple-high: #39235a;
+  --sl-color-red-low: #f9cdcb;
+  --sl-color-red: #e74c3c;
+  --sl-color-red-high: #651e17;
+
+  --sl-color-bg-inline-code: var(--sl-color-gray-7);
+  --sl-color-bg-nav: #e7f6f2;
+
+  --header-border: #c2e8db;
+}
+
+/* The header is tinted with the brand color, under a line of it */
+header.header {
+  border-top: 3px solid #12a57a;
+  border-bottom-color: var(--header-border);
+}

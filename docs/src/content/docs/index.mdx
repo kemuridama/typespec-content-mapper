@@ -1,0 +1,55 @@
+---
+title: typespec-content-mapper
+description: Import TypeSpec types directly from TypeScript, without code generation.
+template: splash
+hero:
+  tagline: Import TypeSpec types directly from TypeScript, without a code generation step.
+  actions:
+    - text: Get started
+      link: /typespec-content-mapper/getting-started/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/kemuridama/typespec-content-mapper
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from "@astrojs/starlight/components";
+
+Write your API in [TypeSpec](https://typespec.io):
+
+```typespec title="src/api/pet.tsp"
+model Pet {
+  name: string;
+  bornAt?: utcDateTime;
+}
+```
+
+Then import its types as if the file was TypeScript:
+
+```ts title="src/index.ts"
+import type { Pet } from "./api/pet.tsp";
+
+const pet: Pet = { name: "Tama" };
+```
+
+It uses the [content mapper API](https://www.typescriptlang.org/docs/handbook/content-mappers/introduction.html)
+of TypeScript 7.1, so `tsc` and your editor read `.tsp` files themselves.
+
+<CardGrid>
+  <Card title="Nothing to generate" icon="rocket">
+    There are no generated files to commit or to keep up to date.
+  </Card>
+  <Card title="Typed operations" icon="puzzle">
+    Get the [method, path, input and output](/typespec-content-mapper/guides/operations/) of every
+    operation, for clients and servers.
+  </Card>
+  <Card title="Your own types" icon="pencil">
+    Map a scalar, model or enum to [any TypeScript
+    type](/typespec-content-mapper/guides/custom-types/), such as a branded type.
+  </Card>
+  <Card title="Works with bundlers" icon="setting">
+    Build with [tsdown or Rolldown](/typespec-content-mapper/guides/bundlers/), including
+    declaration files.
+  </Card>
+</CardGrid>

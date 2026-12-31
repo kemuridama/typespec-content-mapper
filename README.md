@@ -45,245 +45,20 @@ npm install --save-dev --save-exact typespec-content-mapper
 `main.tsp` in the same directory. The entry point has to import every `.tsp` file that you use,
 directly or indirectly. TypeScript reports an error for files that it does not reach.
 
-Set `declarationKind` to `"type"` to get a `type` instead of an `interface`, see
-[Interfaces or type aliases](#interfaces-or-type-aliases).
-
-Content mappers run code during compilation, so TypeScript only starts them when you allow it:
-
-- On the command line, pass `--runExternalCode` to `tsc`.
-- In VS Code, trust the workspace.
+Content mappers run code during compilation, so TypeScript only starts them when you allow it: pass
+`--runExternalCode` to `tsc`, or trust the workspace in VS Code.
 
 See [examples/basic](./examples/basic) for a complete project.
 
-## Types
+## Documentation
 
-Types describe the JSON representation of your API, so you can use them for the result of `fetch`.
+Read the documentation at **<https://kemuridama.github.io/typespec-content-mapper/>**.
 
-| TypeSpec                                       | TypeScript                                               |
-| ---------------------------------------------- | -------------------------------------------------------- |
-| `model`                                        | `interface`, with `extends` and optional properties      |
-| `...Spread`, `model A is B`                    | the resulting properties                                 |
-| `T[]`, `Record<T>`                             | `T[]`, `{ [key: string]: T }`                            |
-| `enum`, `union`                                | a union type                                             |
-| `@discriminated union`                         | a union of `{ kind, value }` envelopes, or as configured |
-| `scalar`, `alias`                              | a type alias                                             |
-| numeric types, including `int64` and `decimal` | `number`                                                 |
-| dates, times, `duration`, `bytes`, `url`       | `string`                                                 |
-| a template instance, such as `Page<Pet>`       | written out in place                                     |
-| `op`, `interface`                              | an `interface`, see [Operations](#operations)            |
-| `namespace A { }`                              | `namespace A { }`                                        |
-| `/** */`, `@doc`                               | JSDoc                                                    |
-
-- `HttpPart<T>` of `@typespec/http` is the type of its content. `HttpPart<File>` is the global `File`,
-  which needs `"dom"` in `lib` or a package such as `@types/node`.
-- `@encode` and `@encodedName("application/json", …)` are applied.
-- Each `.tsp` file exports the types that it declares. A `namespace X;` at the top of a file is not
-  part of the names.
-- Templates are not exported, and neither is an `alias` of an operation, an interface or a namespace.
-- Where an `alias` is used, the type that it stands for is written instead of its name.
-- Types of libraries such as `@typespec/http` are written out where they are used.
-- `@visibility` is ignored: all properties are included.
-
-Only `import type` works. There are no values to import at run time, not even for an `enum`.
-
-### Interfaces or type aliases
-
-Models and operations are an `interface` by default. The `declarationKind` option turns all of them
-into type aliases:
-
-```jsonc
-"options": { "entrypoint": "src/api/main.tsp", "declarationKind": "type" }
-```
-
-```ts
-// model Dog extends Pet { barks: boolean; }
-export interface Dog extends Pet {
-  barks: boolean;
-} // "interface"
-export type Dog = Pet & { barks: boolean }; // "type"
-```
-
-Unlike an `interface`, a type alias can be passed to a parameter such as `Record<string, unknown>`.
-In both cases, a property that does not fit the one that it overrides is an error.
-
-### Read-only types
-
-Two options add `readonly`. They are independent of each other, and both are off by default:
-
-```jsonc
-"options": { "entrypoint": "src/api/main.tsp", "readonlyProperties": true, "readonlyArrays": true }
-```
-
-```ts
-// model Pet { name: string; tags: string[]; }
-export interface Pet {
-  readonly name: string; // "readonlyProperties"
-  readonly tags: readonly string[]; // the second one is "readonlyArrays"
-}
-```
-
-`readonlyProperties` also applies to the input and output of operations, and `readonlyArrays` to
-tuples. Types that you set with `@tsType` stay as they are.
-
-### Operations
-
-An `op` has the types of its method, path, input and output, and an `interface` has a member for each of its operations.
-
-```typespec
-@route("/pets") op listPets(@query limit?: integer = 20): Pet[];
-
-@route("/groups")
-interface Groups {
-  @delete delete(@path id: string): void;
-}
-```
-
-```ts
-import type {
-  GroupsDeleteInput,
-  GroupsDeleteMethod,
-  GroupsDeletePath,
-  ListPetsInput,
-  ListPetsOutput,
-  ListPetsParsedInput,
-} from "./api/main.tsp";
-
-type Sent = ListPetsInput; // { limit?: number }
-type Received = ListPetsParsedInput; // { limit: number }
-type GroupId = GroupsDeleteInput["id"];
-type Method = GroupsDeleteMethod; // "delete"
-type Path = GroupsDeletePath; // "/groups/{id}"
-type Result = ListPetsOutput; // { status: 200; body: Pet[] }
-```
-
-These names are the interface, the operation and the member in PascalCase. The same types are also
-members of `listPets` and `Groups`, as in `Groups["delete"]["input"]`. When a namespace already has a
-type with such a name, that type is kept and the member is the only way to get the other one.
-
-- `method` is in lower case. `path` is the whole route with its parameters as in `{id}`, like the paths
-  of OpenAPI. It has no query, and nothing of `@server`. Set the option `pathStyle` to `"colon"` to get
-  `:id` instead, like the routes of Hono and Express. The default is `"braces"`.
-- `input` is what a client sends. It has all parameters together, whether they are in the path, the
-  query, a header or the body. The `Content-Type` header is left out.
-- `parsedInput` is what a server has once it filled in the default values. This does not reach into nested models.
-- A `@body` parameter keeps its name. Spread it, as in `...Pet`, to put its properties next to the others.
-- `output` is a union of the responses, each with its `status` and `body`. Responses with a type that is
-  marked with `@error` are in `error` instead. The `status` is `number` for a range of status codes and
-  for errors without one. Headers are not included.
-- A `null` in the return type, as in `Pet | null`, is a `body` with the status 200.
-- `method`, `path`, `output` and `error` only exist in programs that import `@typespec/http`.
-- A `@body` that is a `File` of `@typespec/http` is a `Blob`.
-
-The entry point also exports all operations of the program as `Operations`, no matter which file they
-are in. With it, you can check that an application implements every one of them:
-
-```ts
-import type { Operations } from "./api/main.tsp"; // { Groups: Groups; listPets: listPets }
-```
-
-- What is in a `namespace` block has a name such as `Operations["Admin.Users"]`. If files that start with
-  a `namespace X;` have the same name in them, both get their full name, such as `"X.Users"`.
-- Templates and operations of libraries are left out.
-- If the entry point declares something called `Operations` itself, it only exports that.
-
-## Use your own TypeScript types
-
-`@tsType` replaces the type of a scalar, model, enum, union or property.
-
-```typespec
-import "typespec-content-mapper";
-using TypeScript;
-
-// A type of a package
-@tsType("Decimal", "decimal.js")
-scalar Money extends decimal;
-
-// A type of your own code, relative to this file
-@tsType("Brand<string, 'PetId'>", "../lib/brand.ts")
-scalar PetId extends string;
-
-// A global type, for a built-in scalar in the whole program
-@@tsType(TypeSpec.utcDateTime, "Date");
-```
-
-With a second argument, the first name in the type is imported from that module.
-
-**This only changes the type, not the value.** With the last line above, the result of `fetch` still
-contains strings until you convert them to `Date` yourself.
-
-### Missing types
-
-`tsp compile` and the TypeSpec extension of your editor also report a type or module that does not
-exist, at the decorator:
-
-```
-src/api/user.tsp:5:9 - error typespec-content-mapper/unresolved-ts-type: '"../lib/kind.ts"' has no exported member named 'Kinds'. Did you mean 'Kind'? (TS2724)
-```
-
-They use the closest `tsconfig.json` above your entry point that has this package in `contentMappers`,
-or one that it references. Without such a file, only `tsc` checks the types. In an editor, a change to
-a TypeScript file shows up after the next change to a `.tsp` file.
-
-### Branded types
-
-A template saves you from repeating the decorator for every branded type:
-
-```typespec
-@tsType("Brand<string, '${Name}'>", "../lib/brand.ts")
-scalar Branded<Name extends valueof string> extends string;
-
-scalar PetId extends Branded<"PetId">; // export type PetId = Brand<string, 'PetId'>
-scalar UserId extends Branded<"UserId">;
-```
-
-An `alias` works too, but it cannot have decorators such as `@format`, and its name is not used in
-the types that refer to it.
-
-### Constants
-
-You can map an `enum` to a type that you derive from a constant, and keep using the constant for its values.
-
-```ts
-// src/lib/kind.ts
-export const Kind = { MEMBER: "member", ADMIN: "admin" } as const;
-export type Kind = (typeof Kind)[keyof typeof Kind];
-```
-
-```typespec
-// src/api/user.tsp
-@tsType("Kind", "../lib/kind.ts")
-enum Kind {
-  MEMBER: "member",
-  ADMIN: "admin",
-}
-```
-
-When a value exists on only one side, type checking fails and points at the `enum`. This also works
-for a `union` of literals, but not for one that includes `string`, because it accepts any value.
-
-## Bundle with tsdown or Rolldown
-
-To build JavaScript and declaration files together, add the plugin of this package. Without it, the
-bundler reads `.tsp` files as JavaScript and fails.
-
-```ts
-// tsdown.config.ts
-import { defineConfig } from "tsdown";
-import { typespec } from "typespec-content-mapper/rolldown";
-
-export default defineConfig({
-  entry: "./src/index.ts",
-  dts: { tsgo: { runExternalCode: true } },
-  plugins: [typespec()],
-});
-```
-
-## Limitations
-
-- Unsaved changes to a `.tsp` file only affect the types of that file. Save it to update the files
-  that depend on it.
-- Go to definition on a property that is spread from another file leads to the spread.
-- Tools that run the type checker themselves without `--runExternalCode` cannot load `.tsp` files.
+- [Getting started](https://kemuridama.github.io/typespec-content-mapper/getting-started/)
+- [Operations](https://kemuridama.github.io/typespec-content-mapper/guides/operations/): the method, path, input and output of your API as types
+- [Custom types](https://kemuridama.github.io/typespec-content-mapper/guides/custom-types/): `@tsType`, branded types and constants
+- [tsdown and Rolldown](https://kemuridama.github.io/typespec-content-mapper/guides/bundlers/)
+- [Type mapping](https://kemuridama.github.io/typespec-content-mapper/reference/types/), [options](https://kemuridama.github.io/typespec-content-mapper/reference/options/) and [limitations](https://kemuridama.github.io/typespec-content-mapper/reference/limitations/)
 
 ## Development
 
@@ -294,6 +69,19 @@ npm run lint        # oxlint
 npm run typecheck
 npm test
 ```
+
+### Documentation
+
+The site is in [docs](./docs), made with [Starlight](https://starlight.astro.build). It has its own dependencies.
+
+```sh
+cd docs
+npm ci
+npm run dev
+```
+
+Changes are published when they are merged to `main`. All colors are in
+[docs/src/styles/theme.css](./docs/src/styles/theme.css).
 
 ### Release
 
