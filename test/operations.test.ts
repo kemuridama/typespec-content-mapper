@@ -170,9 +170,8 @@ test("responses keep null", async () => {
     @route("/g") op only(): null;
     @route("/h") op list(): (Pet | null)[];
   `);
-  expect(
-    text.match(/(?<=interface )[a-z]\w*|(?<=output: ).*|(?<=error: ).*/g),
-  ).toMatchInlineSnapshot(`
+  expect(text.match(/(?<=interface )[a-z]\w*|(?<=output: ).*|(?<=error: ).*/g))
+    .toMatchInlineSnapshot(`
     [
       "one",
       "{ status: 200; body: Pet | null };",
