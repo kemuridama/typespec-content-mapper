@@ -14,6 +14,7 @@ model, enum, union or property with [`@tsType`](/guides/custom-types/).
 | `T[]`, `Record<T>`                             | `T[]`, `{ [key: string]: T }`                            |
 | `enum`, `union`                                | a union type                                             |
 | `@discriminated union`                         | a union of `{ kind, value }` envelopes, or as configured |
+| `@discriminator model`                         | a union, see [Discriminators](#discriminators)           |
 | `scalar`, `alias`                              | a type alias                                             |
 | numeric types, including `int64` and `decimal` | `number`                                                 |
 | dates, times, `duration`, `bytes`, `url`       | `string`                                                 |
@@ -35,6 +36,52 @@ model, enum, union or property with [`@tsType`](/guides/custom-types/).
 - Types of libraries such as `@typespec/http` are written out where they are used.
 - `@visibility` applies to operations, see [Visibility](/guides/operations/#visibility). The model itself has all
   properties.
+
+## Discriminators
+
+A model with `@discriminator` is a union of the models that extend it, so checking the discriminator
+narrows the type:
+
+```typespec
+@discriminator("kind")
+model Pet {
+  kind: string;
+  name: string;
+}
+
+model Cat extends Pet {
+  kind: "cat";
+  meow: string;
+}
+
+model Dog extends Pet {
+  kind: "dog";
+  bark: string;
+}
+```
+
+```ts
+export interface PetBase {
+  kind: string;
+  name: string;
+}
+export type Pet = Cat | Dog;
+export interface Cat extends PetBase {
+  kind: "cat";
+  meow: string;
+}
+export interface Dog extends PetBase {
+  kind: "dog";
+  bark: string;
+}
+```
+
+- `PetBase` has the properties of the model itself. Extend it when you write an `interface` of your own.
+  If the `.tsp` file already declares something with that name, it is `PetBase_`.
+- The union only has the models that your program knows. An API that adds one can send a `kind` that is not
+  in the type yet.
+- A model that no other model extends stays an object type.
+- `@tsType` on the model takes precedence.
 
 ## Import
 
