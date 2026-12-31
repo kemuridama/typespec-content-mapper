@@ -190,9 +190,12 @@ A template saves you from repeating the decorator for every branded type:
 @tsType("Brand<string, '${Name}'>", "../lib/brand.ts")
 scalar Branded<Name extends valueof string> extends string;
 
-alias PetId = Branded<"PetId">; // export type PetId = Brand<string, 'PetId'>
-alias UserId = Branded<"UserId">;
+scalar PetId extends Branded<"PetId">; // export type PetId = Brand<string, 'PetId'>
+scalar UserId extends Branded<"UserId">;
 ```
+
+An `alias` works too, but it cannot have decorators such as `@format`, and its name is not used in
+the types that refer to it.
 
 ### Constants
 

@@ -133,7 +133,7 @@ test("maps scalars, models, properties and built-in types", async () => {
   expect(await project.tsc()).toBe("");
 });
 
-test("an alias names a branded type of a template", async () => {
+test("scalars and aliases name the branded types of a template", async () => {
   const project = createFixture({
     "src/lib/brand.ts": `export type Brand<T, K extends string> = T & { readonly brand: K };`,
     "src/main.tsp": `import "./api/ids.tsp"; model Pet { id: PetId; owner: UserId; }`,
@@ -141,7 +141,7 @@ test("an alias names a branded type of a template", async () => {
       import "typespec-content-mapper";
       @TypeScript.tsType("Brand<string, '\${Name}'>", "../lib/brand.ts")
       scalar Branded<Name extends valueof string> extends string;
-      alias PetId = Branded<"PetId">;
+      scalar PetId extends Branded<"PetId">;
       alias UserId = Branded<"UserId">;
     `,
     "src/index.ts": `
