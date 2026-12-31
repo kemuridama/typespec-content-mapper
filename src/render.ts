@@ -2,6 +2,7 @@ import {
   type DiagnosticTarget,
   type EncodeData,
   type Enum,
+  getDeprecationDetails,
   getDirectoryPath,
   getDiscriminatedUnion,
   getDoc,
@@ -105,6 +106,8 @@ interface OperationAlias {
   text: string;
   /** The name of the operation, or of the interface when the operation is from another file. */
   id: IdentifierNode;
+  /** What to use instead of the operation, when that is deprecated. */
+  deprecated: string | undefined;
 }
 
 /** The parts of a model that end up in one object type. */
@@ -410,7 +413,9 @@ class Renderer {
           const members = httpOperation(this.#program, operation)
             ? ["method", "path", "input", "parsedInput", "output", "error"]
             : ["input", "parsedInput"];
+          const deprecated = this.#deprecation(operation) ?? this.#deprecation(type);
           return members.map((member) => ({
+            deprecated,
             id,
             name: pascalCase(...names, member),
             text: `${operationPath(item, type, operation)}["${member}"]`,
@@ -543,7 +548,8 @@ class Renderer {
       }
     }
     this.#writeObjectEnd(indent);
-    for (const { name, text, id } of this.#operationAliases.get(node) ?? []) {
+    for (const { name, text, id, deprecated } of this.#operationAliases.get(node) ?? []) {
+      this.#writeDocText(undefined, deprecated, indent);
       this.builder.append(`${indent}export type `);
       this.#writeName(id, name, SpanMapFeature.Definition);
       this.builder.append(` = ${text};\n`);
@@ -701,7 +707,7 @@ class Renderer {
     const type = this.#program.checker.getTypeForNode(node);
     // The compiler only knows the documentation of the type that the alias stands for.
     const docs = node.docs?.flatMap(({ content }) => content.map(({ text }) => text));
-    this.#writeDocText(docs?.join("\n"), indent);
+    this.#writeDocText(docs?.join("\n"), this.#deprecation(node), indent);
     this.builder.append(`${indent}export type `);
     this.#writeName(node.id, tsName(node.id.sv), TYPE_NAME_FEATURES);
     this.#write(` = ${this.#text(type, scope)};\n`);
@@ -749,11 +755,17 @@ class Renderer {
   }
 
   #writeDoc(type: Type, indent: string): void {
-    this.#writeDocText(getDoc(this.#program, type), indent);
+    this.#writeDocText(getDoc(this.#program, type), this.#deprecation(type), indent);
   }
 
-  #writeDocText(text: string | undefined, indent: string): void {
-    const doc = text?.trim().replaceAll("*/", "*\\/");
+  /** The message of `#deprecated`. */
+  #deprecation(target: Type | AliasStatementNode): string | undefined {
+    return getDeprecationDetails(this.#program, target)?.message;
+  }
+
+  #writeDocText(text: string | undefined, deprecated: string | undefined, indent: string): void {
+    const tag = deprecated === undefined ? "" : `\n@deprecated ${deprecated}`;
+    const doc = `${text?.trim() ?? ""}${tag}`.trim().replaceAll("*/", "*\\/");
     if (!doc) return;
     const lines = doc.split(/\r?\n/);
     this.builder.append(

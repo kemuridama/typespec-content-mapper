@@ -21,6 +21,7 @@ model, enum, union or property with [`@tsType`](/guides/custom-types/).
 | `op`, `interface`                              | an `interface`, see [Operations](/guides/operations/)    |
 | `namespace A { }`                              | `namespace A { }`                                        |
 | `/** */`, `@doc`                               | JSDoc                                                    |
+| `#deprecated`                                  | `@deprecated` in JSDoc, but not for members of an `enum` |
 
 ## Details
 
