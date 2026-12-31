@@ -65,6 +65,7 @@ import {
   propertyKey,
   tsName,
 } from "./names.ts";
+import { streamOf } from "./stream.ts";
 import { type Visibilities, visibilitiesOf } from "./visibility.ts";
 
 const JSON_MIME_TYPE = "application/json";
@@ -598,7 +599,7 @@ class Renderer {
   }
 
   #writeResponses({ operation, responses }: HttpOperation, scope: string[], indent: string): void {
-    const output: { status: number | string; body: string; headers: string }[] = [];
+    const output: { status: number | string; body: string; rest: string }[] = [];
     const error: typeof output = [];
     // `@typespec/http` leaves `null` out of the responses, unless it is in a union that it keeps.
     let missesNull = this.#isNullable(operation.returnType);
@@ -610,26 +611,26 @@ class Renderer {
         const text = body ? this.#responseBody(body, scope) : "undefined";
         (isError ? error : output).push({
           body: text,
-          headers: this.#responseHeaders(headers, scope),
+          rest: `${this.#responseHeaders(headers, scope)}${body ? this.#responseStream(body, scope) : ""}`,
           status,
         });
         if (!isError && status === 200 && body && this.#isNullable(body.type)) missesNull = false;
       }
     }
     if (missesNull) {
-      // Without a value there are no headers either.
+      // Without a value there are no headers and no stream either.
       const success = output.find(
-        ({ status, body, headers }) => status === 200 && body !== "undefined" && !headers,
+        ({ status, body, rest }) => status === 200 && body !== "undefined" && !rest,
       );
       if (success) success.body = unionOf([success.body, "null"]);
-      else output.push({ body: "null", headers: "", status: 200 });
+      else output.push({ body: "null", rest: "", status: 200 });
     }
     const readonly = this.#propertyModifier;
     const text = (all: typeof output) =>
       unionOf(
         all.map(
-          ({ status, body, headers }) =>
-            `{ ${readonly}status: ${status}; ${readonly}body: ${body}${headers && `; ${readonly}headers: ${headers}`} }`,
+          ({ status, body, rest }) =>
+            `{ ${readonly}status: ${status}; ${readonly}body: ${body}${rest} }`,
         ),
       );
     this.#write(`${indent}output: ${text(output)};\n`);
@@ -644,13 +645,34 @@ class Renderer {
     );
   }
 
-  /** The declared headers by their name in lower case, or nothing when there are none. */
+  /** The member with the declared headers by their name in lower case, if there are any. */
   #responseHeaders(headers: Record<string, ModelProperty> = {}, scope: string[]): string {
     const members = Object.entries(headers).map(
       ([name, property]) =>
         `${this.#propertyModifier}${propertyKey(name.toLowerCase())}${property.optional ? "?" : ""}: ${this.#propertyText(property, scope)}`,
     );
-    return members.length > 0 ? `{ ${members.join("; ")} }` : "";
+    if (members.length === 0) return "";
+    return `; ${this.#propertyModifier}headers: { ${members.join("; ")} }`;
+  }
+
+  /** The member with what `body` streams, if it is a stream. */
+  #responseStream(body: HttpPayloadBody, scope: string[]): string {
+    const stream = streamOf(this.#program, body);
+    if (!stream) return "";
+    const readonly = this.#propertyModifier;
+    const text =
+      "item" in stream
+        ? this.#text(stream.item, scope)
+        : unionOf(
+            stream.events.map(({ data, name }) => {
+              const value =
+                data.kind === "ModelProperty"
+                  ? this.#propertyText(data, scope)
+                  : this.#text(data, scope);
+              return `{ ${readonly}event: ${JSON.stringify(name)}; ${readonly}data: ${value} }`;
+            }),
+          );
+    return `; ${readonly}stream: ${text}`;
   }
 
   #responseBody({ bodyKind, type, property }: HttpPayloadBody, scope: string[]): string {
