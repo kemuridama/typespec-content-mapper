@@ -49,7 +49,9 @@ type with such a name, that type is kept and the member is the only way to get t
 - A `@body` parameter keeps its name. Spread it, as in `...Pet`, to put its properties next to the others.
 - `output` is a union of the responses, each with its `status` and `body`. Responses with a type that is
   marked with `@error` are in `error` instead. The `status` is `number` for a range of status codes and
-  for errors without one. Headers are not included.
+  for errors without one.
+- Responses that declare headers also have `headers`, such as `{ location: string; "x-total"?: number }`,
+  with the names in lower case. The values have the type from TypeSpec, although a client receives strings.
 - A `null` in the return type, as in `Pet | null`, is a `body` with the status 200.
 - `method`, `path`, `output` and `error` only exist in programs that import `@typespec/http`.
 - A `@body` that is a `File` of `@typespec/http` is a `Blob`.

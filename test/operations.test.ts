@@ -144,7 +144,7 @@ test("operations have the types of their responses", async () => {
       path: "/a";
       input: {};
       parsedInput: create["input"];
-      output: { status: 201; body: Pet };
+      output: { status: 201; body: Pet; headers: { etag: string } };
       error: { status: 404; body: { message: string } } | { status: number; body: Failure };
     }
     export type CreateMethod = create["method"];
