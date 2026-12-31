@@ -110,6 +110,7 @@ type Result = listPets["output"]; // { status: 200; body: Pet[] }
 - `output` is a union of the responses, each with its `status` and `body`. Responses with a type that is
   marked with `@error` are in `error` instead. The `status` is `number` for a range of status codes and
   for errors without one. Headers are not included.
+- A `null` in the return type, as in `Pet | null`, is a `body` with the status 200.
 - `output` and `error` only exist in programs that import `@typespec/http`.
 - A `@body` that is a `File` of `@typespec/http` is a `Blob`.
 

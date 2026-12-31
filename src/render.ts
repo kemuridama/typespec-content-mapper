@@ -7,6 +7,7 @@ import {
   getSourceLocation,
   isErrorModel,
   isNeverType,
+  isNullType,
   isPathAbsolute,
   isStdNamespace,
   isTemplateDeclaration,
@@ -305,20 +306,38 @@ class Renderer {
     if (http) this.#writeResponses(http, scope, indent);
   }
 
-  #writeResponses({ responses }: HttpOperation, scope: string[], indent: string): void {
-    const output: string[] = [];
-    const error: string[] = [];
+  #writeResponses({ operation, responses }: HttpOperation, scope: string[], indent: string): void {
+    const output: { status: number | string; body: string }[] = [];
+    const error: typeof output = [];
+    // `@typespec/http` leaves `null` out of the responses, unless it is in a union that it keeps.
+    let missesNull = this.#isNullable(operation.returnType);
     for (const { statusCodes, type, responses: contents } of responses) {
       // Ranges and the default response have no literal type.
       const status = typeof statusCodes === "number" ? statusCodes : "number";
       for (const { body } of contents) {
         const isError = [type, body?.type].some((t) => t && isErrorModel(this.#program, t));
         const text = body ? this.#responseBody(body, scope) : "undefined";
-        (isError ? error : output).push(`{ status: ${status}; body: ${text} }`);
+        (isError ? error : output).push({ status, body: text });
+        if (!isError && status === 200 && body && this.#isNullable(body.type)) missesNull = false;
       }
     }
-    this.#write(`${indent}output: ${unionOf(output)};\n`);
-    this.#write(`${indent}error: ${unionOf(error)};\n`);
+    if (missesNull) {
+      const success = output.find(({ status, body }) => status === 200 && body !== "undefined");
+      if (success) success.body = unionOf([success.body, "null"]);
+      else output.push({ status: 200, body: "null" });
+    }
+    const text = (all: typeof output) =>
+      unionOf(all.map(({ status, body }) => `{ status: ${status}; body: ${body} }`));
+    this.#write(`${indent}output: ${text(output)};\n`);
+    this.#write(`${indent}error: ${text(error)};\n`);
+  }
+
+  /** Whether `type` is a union with `null`, directly or in a union inside of it. */
+  #isNullable(type: Type): boolean {
+    if (type.kind !== "Union" || getDiscriminatedUnion(this.#program, type)[0]) return false;
+    return [...type.variants.values()].some(
+      (variant) => isNullType(variant.type) || this.#isNullable(variant.type),
+    );
   }
 
   #responseBody({ bodyKind, type, property }: HttpPayloadBody, scope: string[]): string {
