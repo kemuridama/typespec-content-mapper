@@ -1,34 +1,44 @@
 import {
-  getDiscriminatedUnionFromInheritance,
   getDiscriminator,
   getSourceLocation,
+  isTemplateDeclaration,
+  isTemplateInstance,
   type Model,
   normalizePath,
   type Program,
   type Type,
 } from "@typespec/compiler";
-import { SyntaxKind } from "./ast.ts";
-import { declarationPath, declaredPaths, tsName } from "./names.ts";
+import { getTsType } from "./decorators.ts";
+import { type DeclarationNode, declarationPath, declaredPaths, tsName } from "./names.ts";
 
-/** The models that a model with `@discriminator` stands for. */
-export interface InheritanceUnion {
-  /** The name of the union, or `undefined` when the `.tsp` file declares something else as that. */
-  name: string | undefined;
-  members: Model[];
-}
-
-/** The union of the models that extend `type`, if it has `@discriminator` and there are any. */
-export const inheritanceUnion = (program: Program, type: Type): InheritanceUnion | undefined => {
-  if (type.kind !== "Model" || type.node?.kind !== SyntaxKind.ModelStatement) return undefined;
+/**
+ * The models that `type` stands for, if it has `@discriminator` and there are models that extend
+ * it. The type of such a model is a union of them.
+ */
+export const discriminatedModels = (program: Program, type: Type): Model[] | undefined => {
+  if (type.kind !== "Model" || getTsType(program, type)) return undefined;
   const discriminator = getDiscriminator(program, type);
   if (!discriminator) return undefined;
-  const [{ variants }] = getDiscriminatedUnionFromInheritance(program, type, discriminator);
-  if (variants.size === 0) return undefined;
-  const name = tsName(`${type.node.id.sv}Union`);
-  const path = [...declarationPath(type.node).slice(0, -1), name].join(".");
-  const file = normalizePath(getSourceLocation(type.node).file.path);
-  return {
-    members: [...new Set(variants.values())],
-    name: declaredPaths(program, file).has(path) ? undefined : name,
+  const members = new Set<Model>();
+  const visit = (model: Model, isInherited: boolean) => {
+    for (const derived of model.derivedModels) {
+      if (isTemplateDeclaration(derived)) continue;
+      const hasValue = isInherited || derived.properties.has(discriminator.propertyName);
+      // An instance of a template is only what other models extend.
+      if (hasValue && !isTemplateInstance(derived)) members.add(derived);
+      else visit(derived, hasValue);
+    }
   };
+  visit(type, false);
+  return members.size > 0 ? [...members] : undefined;
+};
+
+/** The name for the properties of a model that is a union, which the models in it extend. */
+export const baseNameOf = (program: Program, node: DeclarationNode): string => {
+  const declared = declaredPaths(program, normalizePath(getSourceLocation(node).file.path));
+  const scope = declarationPath(node).slice(0, -1);
+  let name = tsName(`${node.id.sv}Base`);
+  // A type that is declared in the `.tsp` file keeps its name.
+  while (declared.has([...scope, name].join("."))) name += "_";
+  return name;
 };

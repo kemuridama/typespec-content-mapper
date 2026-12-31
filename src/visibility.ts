@@ -1,6 +1,7 @@
 import {
   getSourceLocation,
   isTemplateDeclarationOrInstance,
+  type Model,
   type ModelProperty,
   navigateProgram,
   normalizePath,
@@ -9,6 +10,7 @@ import {
 } from "@typespec/compiler";
 import { SyntaxKind } from "./ast.ts";
 import { getTsType } from "./decorators.ts";
+import { discriminatedModels } from "./discriminator.ts";
 import { httpPartType, isVisible, type Visibility, visibilitySuffix } from "./http.ts";
 import { declarationPath, declaredPaths, tsName } from "./names.ts";
 import { protocolOf } from "./operation.ts";
@@ -63,7 +65,7 @@ export class Visibilities {
       const loses =
         known.get(reached) ??
         (reached.kind === "Model" &&
-          [...reached.properties.values()].some((p) => !isVisible(this.#program, p, visibility)));
+          this.#propertiesOf(reached).some((p) => !isVisible(this.#program, p, visibility)));
       if (loses) {
         known.set(type, true);
         return true;
@@ -98,9 +100,14 @@ export class Visibilities {
     switch (type.kind) {
       case "Model": {
         const visible = (property: ModelProperty) => isVisible(this.#program, property, visibility);
+        const members = discriminatedModels(this.#program, type);
+        if (members) return members;
+        let base = type.baseModel;
+        // Extending such a model does not include the other models in its union.
+        while (base && discriminatedModels(this.#program, base)) base = base.baseModel;
         return [
-          ...[...type.properties.values()].filter(visible),
-          ...(type.baseModel ? [type.baseModel] : []),
+          ...this.#propertiesOf(type).filter(visible),
+          ...(base ? [base] : []),
           ...(type.indexer ? [type.indexer.value] : []),
         ];
       }
@@ -114,6 +121,19 @@ export class Visibilities {
       default:
         return [];
     }
+  }
+
+  /** The properties of `model` and of the models it extends that are a union themselves. */
+  #propertiesOf(model: Model): ModelProperty[] {
+    // The models in the union have the properties, including those of `model`.
+    if (discriminatedModels(this.#program, model)) return [];
+    const properties = [...model.properties.values()];
+    let base = model.baseModel;
+    while (base && discriminatedModels(this.#program, base)) {
+      properties.push(...base.properties.values());
+      base = base.baseModel;
+    }
+    return properties;
   }
 
   #addVariant(type: Type, visibility: Visibility): void {
