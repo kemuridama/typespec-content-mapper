@@ -45,6 +45,7 @@ import {
 } from "ts-content-mapper";
 import { type AliasStatementNode, type IdentifierNode, type Node, SyntaxKind } from "./ast.ts";
 import { getTsType, type TsType } from "./decorators.ts";
+import { baseNameOf, discriminatedModels } from "./discriminator.ts";
 import { importedName, tokenizeExpression } from "./expression.ts";
 import { httpPartType, isContentType, isHttpFile, isVisible, type Visibility } from "./http.ts";
 import {
@@ -138,8 +139,8 @@ interface View {
   expanding: Set<Type>;
   /** Names of the aliases for types that contain themselves. */
   recursive: Map<Type, string>;
-  /** Names of the aliases for exported types that a nested namespace hides. */
-  hidden: Map<Type, string>;
+  /** Names of the aliases for exported types that a nested namespace hides, by type or path. */
+  hidden: Map<Type | string, string>;
 }
 
 /** How object types are declared. */
@@ -423,6 +424,9 @@ class Renderer {
         for (const name of this.#visibilities.variantsOf(type).values()) {
           this.#names.declare(name, scope);
         }
+        if (type.kind === "Model" && discriminatedModels(this.#program, type)) {
+          this.#names.declare(baseNameOf(this.#program, item as DeclarationNode), scope);
+        }
       }
     }
   }
@@ -495,7 +499,15 @@ class Renderer {
     this.#writeDoc(type, indent);
     const tsType = getTsType(this.#program, type);
     if (tsType?.from !== undefined) this.#checkLiterals(type, tsType);
-    if (type.kind === "Model" && !tsType && !elementType(type) && !externalMessage(type)) {
+    const isUnion = discriminatedModels(this.#program, type) !== undefined;
+    if (type.kind === "Model" && isUnion) {
+      const name = baseNameOf(this.#program, node);
+      this.#writeObjectHead(node, indent, name, SpanMapFeature.Definition);
+      this.#writeObjectBody(type, scope, indent);
+      this.#writeDoc(type, indent);
+    }
+    const isObject = type.kind === "Model" && !elementType(type) && !externalMessage(type);
+    if (isObject && !tsType && !isUnion) {
       this.#writeObjectHead(node, indent);
       this.#writeObjectBody(type, scope, indent);
     } else {
@@ -517,8 +529,11 @@ class Renderer {
    * out, so that renaming a property reaches both.
    */
   #variant(type: NamedType, scope: string[]): string {
+    if (type.kind !== "Model" || elementType(type) || discriminatedModels(this.#program, type)) {
+      return this.#definition(type, scope);
+    }
     // An index signature has to cover the other properties, and `Omit` would drop those.
-    if (type.kind !== "Model" || elementType(type) || additionalType(type)) {
+    if (additionalType(type)) {
       return this.#definition(type, scope);
     }
     this.#hasUtilities ??= ["Omit", "Pick"].every((name) => this.#names.unique(name) === name);
@@ -550,9 +565,14 @@ class Renderer {
   }
 
   /** Starts the declaration of an object type, up to and including its name. */
-  #writeObjectHead(node: DeclarationNode | OperationsNode, indent: string): void {
+  #writeObjectHead(
+    node: DeclarationNode | OperationsNode,
+    indent: string,
+    name = tsName(node.id.sv),
+    features = TYPE_NAME_FEATURES,
+  ): void {
     this.builder.append(`${indent}export ${this.#declarationKind} `);
-    this.#writeName(node.id, tsName(node.id.sv), TYPE_NAME_FEATURES);
+    this.#writeName(node.id, name, features);
     if (this.#declarationKind === "type") this.builder.append(" =");
   }
 
@@ -1085,7 +1105,7 @@ class Renderer {
     if (alias) return alias;
     const write = (from: string[]) => {
       expanding.add(type);
-      const text = type.kind === "Model" ? this.#model(type, from) : this.#union(type, from);
+      const text = type.kind === "Model" ? this.#modelOrUnion(type, from) : this.#union(type, from);
       expanding.delete(type);
       return text;
     };
@@ -1096,12 +1116,18 @@ class Renderer {
     return recursive.get(type) ?? text;
   }
 
-  #alias(names: Map<Type, string>, type: Type, base: string, text: () => string): string {
+  #alias<K>(names: Map<K, string>, key: K, base: string, text: () => string): string {
     const name = this.#names.unique(base);
-    names.set(type, name);
+    names.set(key, name);
     const { isProtobuf, visibility } = this.#view;
     this.#aliases.push({ name, text: () => this.#seenWith(visibility, text, isProtobuf) });
     return name;
+  }
+
+  #modelOrUnion(model: Model, scope: string[]): string {
+    const members = discriminatedModels(this.#program, model);
+    if (!members) return this.#model(model, scope);
+    return unionOf(members.map((member) => this.#text(member, scope)));
   }
 
   #model(model: Model, scope: string[]): string {
@@ -1171,7 +1197,11 @@ class Renderer {
 
   /** An interface can only extend a name, not any other expression. */
   #baseName(base: Model, scope: string[]): string {
-    if (this.#isExported(base)) return this.#reference(base, scope);
+    if (this.#isExported(base)) {
+      const isUnion = discriminatedModels(this.#program, base) !== undefined;
+      const name = isUnion ? baseNameOf(this.#program, base.node as DeclarationNode) : undefined;
+      return this.#reference(base, scope, name);
+    }
     return (
       this.#view.hidden.get(base) ??
       this.#alias(this.#view.hidden, base, tsName(base.name || "Base"), () =>
@@ -1286,16 +1316,18 @@ class Renderer {
     return this.#text(applies ? encode.type : type, scope);
   }
 
-  #reference(type: NamedType, scope: string[]): string {
+  /** Refers to `type`, or to what is declared next to it as `name`. */
+  #reference(type: NamedType, scope: string[], name?: string): string {
     const path = declarationPath(type.node as DeclarationNode);
     const { visibility } = this.#view;
     const variant =
       visibility === undefined ? undefined : this.#visibilities.variantsOf(type).get(visibility);
-    if (variant) path.splice(-1, 1, variant);
+    const other = name ?? variant;
+    if (other) path.splice(-1, 1, other);
     return (
       this.#pathText(path, this.#fileOf(type)!, scope) ??
-      this.#view.hidden.get(type) ??
-      this.#alias(this.#view.hidden, type, path.at(-1)!, () => path.join("."))
+      this.#view.hidden.get(path.join(".")) ??
+      this.#alias(this.#view.hidden, path.join("."), path.at(-1)!, () => path.join("."))
     );
   }
 
