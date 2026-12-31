@@ -169,13 +169,13 @@ test("reports a wrong type or module at the decorator", async () => {
   );
 });
 
-/** Runs `tsp compile` and returns its diagnostics, one per line. */
+/** Runs `tsp compile` and returns its diagnostics and their related locations, one per line. */
 const tspCompile = (dir: string, entrypoint = "src/api/main.tsp"): string[] => {
   const root = resolve(import.meta.dirname, "..");
   const tsp = join(root, "node_modules/@typespec/compiler/cmd/tsp.js");
   const args = [tsp, "compile", entrypoint, "--no-emit", "--pretty=false"];
   const { stdout } = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8" });
-  const lines = stdout.split("\n").filter((line) => / - (?:error|warning) /.test(line));
+  const lines = stdout.split("\n").filter((line) => /:\d+:\d+ - |^(?:error|warning) /.test(line));
   if (lines.length === 0) expect(stdout).toContain("Compilation completed successfully");
   return lines;
 };
@@ -265,6 +265,53 @@ test("tsp compile finds the configuration through references, and is silent with
 
   project.write({ "tsconfig.json": JSON.stringify({ include: ["src"] }) });
   expect(tspCompile(project.dir)).toEqual([]);
+});
+
+test("tsp compile shows where a template with a missing type is used", () => {
+  const project = createFixture({
+    ...referenceFiles,
+    "src/api/main.tsp": `import "typespec-content-mapper"; using TypeScript;
+@tsType("\${Name}", "../lib/brand.ts") scalar Id<Name extends valueof string> extends string;
+model Box<Name extends valueof string> { @tsType("\${Name}", "../lib/brand.ts") value: string }
+scalar Nested<Name extends valueof string> extends Id<Name>;
+scalar A extends Id<"NopeA">;
+scalar B extends Nested<"NopeB">;
+model C { ...Box<"NopeC"> }
+model D is Box<"NopeD">;
+`,
+    "tsconfig.json": referenceConfig,
+  });
+  const found = tspCompile(project.dir).map((line) =>
+    line
+      .replace(
+        /^\s*\S*main\.tsp:(\d+:\d+) - (?:error \S+\/(\S+): .*?'(\w+)'.*|occurred .*)$/,
+        "$1 $2 $3",
+      )
+      .trim(),
+  );
+  // A line without a code is where the template of the error above it is used.
+  expect(found).toEqual([
+    "2:9 unresolved-ts-type NopeA",
+    "5:18",
+    "2:9 unresolved-ts-type NopeB",
+    "4:52",
+    "6:18",
+    "3:50 unresolved-ts-type NopeC",
+    "7:14",
+    "3:50 unresolved-ts-type NopeD",
+    "8:12",
+  ]);
+
+  project.write({
+    "src/api/main.tsp": `import "typespec-content-mapper"; using TypeScript;
+@tsType("\${Name}", "../lib/brand.ts") scalar Id<Name extends valueof string> extends string;
+scalar A extends Id<"string">;
+`,
+  });
+  expect(tspCompile(project.dir)).toEqual([
+    expect.stringMatching(/:2:9 .*invalid-ts-type/),
+    expect.stringMatching(/:3:18 - occurred while instantiating template/),
+  ]);
 });
 
 test("tsc reports a missing type only once", async () => {

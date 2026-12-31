@@ -11,6 +11,7 @@ import {
   resolvePath,
   type Type,
 } from "@typespec/compiler";
+import type { Node } from "./ast.ts";
 import { checkTsTypes, isCheckSkipped } from "./check.ts";
 import { importedName } from "./expression.ts";
 
@@ -53,13 +54,27 @@ const key = Symbol.for("typespec-content-mapper/tsType");
 export const getTsType = (program: Program, type: Type): TsType | undefined =>
   program.stateMap(key).get(type) as TsType | undefined;
 
+/**
+ * Adds the template instance that `type` belongs to, if any. It makes the compiler also show the
+ * place that uses the template.
+ */
+const withInstance = (target: DiagnosticTarget, type: Type): DiagnosticTarget => {
+  // The property of a model only knows its model once that is complete.
+  const owner = type.kind === "ModelProperty" ? type.model : type;
+  const templateMapper = owner && "templateMapper" in owner ? owner.templateMapper : undefined;
+  return templateMapper && isNode(target) ? { node: target, templateMapper } : target;
+};
+
+const isNode = (target: DiagnosticTarget): target is Node =>
+  "kind" in target && typeof target.kind === "number";
+
 const $tsType = (context: DecoratorContext, target: Type, type: string, from?: string): void => {
   const typeTarget = context.getArgumentTarget(0) ?? context.decoratorTarget;
   if (!/\S/.test(type)) {
     $lib.reportDiagnostic(context.program, {
       code: "invalid-ts-type",
       messageId: "empty",
-      target: typeTarget,
+      target: withInstance(typeTarget, target),
     });
     return;
   }
@@ -68,7 +83,7 @@ const $tsType = (context: DecoratorContext, target: Type, type: string, from?: s
       code: "invalid-ts-type",
       format: { from, type },
       messageId: "noName",
-      target: typeTarget,
+      target: withInstance(typeTarget, target),
     });
     return;
   }
@@ -90,12 +105,12 @@ const directoryOf = (context: DecoratorContext): string => {
 export const $onValidate = async (program: Program): Promise<void> => {
   if (isCheckSkipped(program)) return;
   try {
-    const tsTypes = program.stateMap(key).values() as Iterable<TsType>;
-    for (const { code, message, target } of await checkTsTypes(program, tsTypes)) {
+    const tsTypes = program.stateMap(key) as Map<Type, TsType>;
+    for (const { code, message, target, type } of await checkTsTypes(program, tsTypes)) {
       $lib.reportDiagnostic(program, {
         code: "unresolved-ts-type",
         format: { code: String(code), message },
-        target,
+        target: withInstance(target, type),
       });
     }
   } catch (error) {
