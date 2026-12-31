@@ -19,6 +19,7 @@ import {
   visibilitySuffix,
 } from "./http.ts";
 import { type DeclarationNode, declarationPath, fileItems, type Item, tsName } from "./names.ts";
+import { streamOf } from "./stream.ts";
 
 /**
  * What `@visibility` leaves of the types that operations use. A type that loses a property, itself
@@ -48,6 +49,12 @@ export class Visibilities {
         if (!http) return;
         visit(operation.parameters, requestVisibility(program, http));
         visit(operation.returnType, responseVisibility());
+        for (const { body } of http.responses.flatMap(({ responses }) => responses)) {
+          const stream = body && streamOf(program, body);
+          if (!stream) continue;
+          const types = "item" in stream ? [stream.item] : stream.events.map(({ data }) => data);
+          for (const type of types) visit(type, responseVisibility());
+        }
       },
     });
   }

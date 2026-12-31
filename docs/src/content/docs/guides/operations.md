@@ -52,6 +52,7 @@ type with such a name, that type is kept and the member is the only way to get t
   for errors without one.
 - Responses that declare headers also have `headers`, such as `{ location: string; "x-total"?: number }`,
   with the names in lower case. The values have the type from TypeSpec, although a client receives strings.
+- Responses that are a stream also have `stream`, see [Streams](#streams).
 - A `null` in the return type, as in `Pet | null`, is a `body` with the status 200.
 - `method`, `path`, `output` and `error` only exist in programs that import `@typespec/http`.
 - A `@body` that is a `File` of `@typespec/http` is a `Blob`.
@@ -86,6 +87,37 @@ type Received = PetRead; // { id: string; name: string }, in the output of listP
 - When the `.tsp` file declares a type with the same name, that type is kept and the properties are
   written out in place.
 - They are always a type alias, whatever [`declarationKind`](/reference/options/#declarationkind) is.
+
+## Streams
+
+Responses that stream their body, such as `SSEStream` of `@typespec/sse` and `JsonlStream` of
+`@typespec/http/streams`, have the type of what arrives in `stream`:
+
+```typespec
+@events union ChatEvents {
+  joined: { name: string },
+  message: { text: string },
+  @contentType("text/plain") @terminalEvent "[done]",
+}
+
+@route("/chat") op chat(): SSEStream<ChatEvents>;
+@route("/logs") op logs(): JsonlStream<Log>;
+```
+
+```ts
+import type { ChatOutput, LogsOutput } from "./api/main.tsp";
+
+type ChatEvent = ChatOutput["stream"];
+// | { event: "joined"; data: { name: string } }
+// | { event: "message"; data: { text: string } }
+// | { event: "message"; data: "[done]" }
+type Line = LogsOutput["stream"]; // Log
+```
+
+- `stream` is the type of one event or value, not of all of them. `body` is still the `string` that is sent.
+- `data` is what you get after parsing it. The events of a union member without a name are `"message"`,
+  like in `EventSource`. With `@data` on a property, `data` only has the value of that property.
+- Streams in requests only have their `body`.
 
 ## All operations
 
