@@ -211,6 +211,19 @@ With a second argument, the first name in the type is imported from that module.
 **This only changes the type, not the value.** With the last line above, the result of `fetch` still
 contains strings until you convert them to `Date` yourself.
 
+### Missing types
+
+`tsp compile` and the TypeSpec extension of your editor also report a type or module that does not
+exist, at the decorator:
+
+```
+src/api/user.tsp:5:9 - error typespec-content-mapper/unresolved-ts-type: '"../lib/kind.ts"' has no exported member named 'Kinds'. Did you mean 'Kind'? (TS2724)
+```
+
+They use the closest `tsconfig.json` above your entry point that has this package in `contentMappers`,
+or one that it references. Without such a file, only `tsc` checks the types. In an editor, a change to
+a TypeScript file shows up after the next change to a `.tsp` file.
+
 ### Branded types
 
 A template saves you from repeating the decorator for every branded type:
