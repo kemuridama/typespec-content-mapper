@@ -151,14 +151,13 @@ type GroupId = GroupsDeleteInput["id"];
 type Result = ListPetsOutput; // { status: 200; body: Pet[] }
 ```
 
-These names are the interface, the operation and the member in PascalCase, where `parsed` becomes
-`InputParsed`. The same types are also members of `listPets` and `Groups`, as in
-`Groups["delete"]["input"]`. When a namespace already has a type with such a name, that type is kept
-and the member is the only way to get the other one.
+These names are the interface, the operation and the member in PascalCase. The same types are also
+members of `listPets` and `Groups`, as in `Groups["delete"]["input"]`. When a namespace already has a
+type with such a name, that type is kept and the member is the only way to get the other one.
 
 - `input` is what a client sends. It has all parameters together, whether they are in the path, the
   query, a header or the body. The `Content-Type` header is left out.
-- `parsed` is what a server has once it filled in the default values. This does not reach into nested models.
+- `inputParsed` is what a server has once it filled in the default values. This does not reach into nested models.
 - A `@body` parameter keeps its name. Spread it, as in `...Pet`, to put its properties next to the others.
 - `output` is a union of the responses, each with its `status` and `body`. Responses with a type that is
   marked with `@error` are in `error` instead. The `status` is `number` for a range of status codes and

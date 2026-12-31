@@ -39,14 +39,14 @@ test("operations have the type of their input", async () => {
         ifMatch?: string;
         name: string;
       };
-      parsed: updatePet["input"] & {
+      inputParsed: updatePet["input"] & {
         dryRun: boolean;
       };
       output: { status: 204; body: undefined };
       error: never;
     }
     export type UpdatePetInput = updatePet["input"];
-    export type UpdatePetInputParsed = updatePet["parsed"];
+    export type UpdatePetInputParsed = updatePet["inputParsed"];
     export type UpdatePetOutput = updatePet["output"];
     export type UpdatePetError = updatePet["error"];
     export interface whole {
@@ -54,34 +54,34 @@ test("operations have the type of their input", async () => {
         id: PetId;
         pet: Pet;
       };
-      parsed: whole["input"];
+      inputParsed: whole["input"];
       output: { status: 204; body: undefined };
       error: never;
     }
     export type WholeInput = whole["input"];
-    export type WholeInputParsed = whole["parsed"];
+    export type WholeInputParsed = whole["inputParsed"];
     export type WholeOutput = whole["output"];
     export type WholeError = whole["error"];
     export interface uploadFile {
       input: {
         file: Blob;
       };
-      parsed: uploadFile["input"];
+      inputParsed: uploadFile["input"];
       output: { status: 204; body: undefined };
       error: never;
     }
     export type UploadFileInput = uploadFile["input"];
-    export type UploadFileInputParsed = uploadFile["parsed"];
+    export type UploadFileInputParsed = uploadFile["inputParsed"];
     export type UploadFileOutput = uploadFile["output"];
     export type UploadFileError = uploadFile["error"];
     export interface delete_ {
       input: {};
-      parsed: delete_["input"];
+      inputParsed: delete_["input"];
       output: { status: 204; body: undefined };
       error: never;
     }
     export type DeleteInput = delete_["input"];
-    export type DeleteInputParsed = delete_["parsed"];
+    export type DeleteInputParsed = delete_["inputParsed"];
     export type DeleteOutput = delete_["output"];
     export type DeleteError = delete_["error"];
     "
@@ -118,84 +118,84 @@ test("operations have the types of their responses", async () => {
     }
     export interface create {
       input: {};
-      parsed: create["input"];
+      inputParsed: create["input"];
       output: { status: 201; body: Pet };
       error: { status: 404; body: { message: string } } | { status: number; body: Failure };
     }
     export type CreateInput = create["input"];
-    export type CreateInputParsed = create["parsed"];
+    export type CreateInputParsed = create["inputParsed"];
     export type CreateOutput = create["output"];
     export type CreateError = create["error"];
     export interface either {
       input: {};
-      parsed: either["input"];
+      inputParsed: either["input"];
       output: { status: 200; body: Pet } | { status: 202; body: Pet } | { status: 204; body: undefined };
       error: never;
     }
     export type EitherInput = either["input"];
-    export type EitherInputParsed = either["parsed"];
+    export type EitherInputParsed = either["inputParsed"];
     export type EitherOutput = either["output"];
     export type EitherError = either["error"];
     export interface wrapped {
       input: {};
-      parsed: wrapped["input"];
+      inputParsed: wrapped["input"];
       output: { status: 200; body: Pet };
       error: { status: 409; body: Failure };
     }
     export type WrappedInput = wrapped["input"];
-    export type WrappedInputParsed = wrapped["parsed"];
+    export type WrappedInputParsed = wrapped["inputParsed"];
     export type WrappedOutput = wrapped["output"];
     export type WrappedError = wrapped["error"];
     export interface ranged {
       input: {};
-      parsed: ranged["input"];
+      inputParsed: ranged["input"];
       output: { status: number; body: { note: string } };
       error: never;
     }
     export type RangedInput = ranged["input"];
-    export type RangedInputParsed = ranged["parsed"];
+    export type RangedInputParsed = ranged["inputParsed"];
     export type RangedOutput = ranged["output"];
     export type RangedError = ranged["error"];
     export interface list {
       input: {};
-      parsed: list["input"];
+      inputParsed: list["input"];
       output: { status: 200; body: Pet[] };
       error: never;
     }
     export type ListInput = list["input"];
-    export type ListInputParsed = list["parsed"];
+    export type ListInputParsed = list["inputParsed"];
     export type ListOutput = list["output"];
     export type ListError = list["error"];
     export interface download {
       input: {};
-      parsed: download["input"];
+      inputParsed: download["input"];
       output: { status: 200; body: Blob };
       error: never;
     }
     export type DownloadInput = download["input"];
-    export type DownloadInputParsed = download["parsed"];
+    export type DownloadInputParsed = download["inputParsed"];
     export type DownloadOutput = download["output"];
     export type DownloadError = download["error"];
     export interface unmarked {
       input: {};
-      parsed: unmarked["input"];
+      inputParsed: unmarked["input"];
       output: { status: 400; body: { reason: string } };
       error: never;
     }
     export type UnmarkedInput = unmarked["input"];
-    export type UnmarkedInputParsed = unmarked["parsed"];
+    export type UnmarkedInputParsed = unmarked["inputParsed"];
     export type UnmarkedOutput = unmarked["output"];
     export type UnmarkedError = unmarked["error"];
     export interface Pets {
       remove: {
         input: {};
-        parsed: Pets["remove"]["input"];
+        inputParsed: Pets["remove"]["input"];
         output: { status: 204; body: undefined };
         error: never;
       };
     }
     export type PetsRemoveInput = Pets["remove"]["input"];
-    export type PetsRemoveInputParsed = Pets["remove"]["parsed"];
+    export type PetsRemoveInputParsed = Pets["remove"]["inputParsed"];
     export type PetsRemoveOutput = Pets["remove"]["output"];
     export type PetsRemoveError = Pets["remove"]["error"];
     "
@@ -281,7 +281,7 @@ test("interfaces have a member for each operation", async () => {
           input: {
             limit?: number;
           };
-          parsed: Users["list"]["input"] & {
+          inputParsed: Users["list"]["input"] & {
             limit: number;
           };
         };
@@ -289,38 +289,38 @@ test("interfaces have a member for each operation", async () => {
           input: {
             value: User;
           };
-          parsed: Users["get"]["input"];
+          inputParsed: Users["get"]["input"];
         };
         /** Removes a user. */
         delete: {
           input: {
             id: string;
           };
-          parsed: Users["delete"]["input"];
+          inputParsed: Users["delete"]["input"];
         };
         "with-dash": {
           input: {
             [key: string]: number;
           };
-          parsed: Users["with-dash"]["input"];
+          inputParsed: Users["with-dash"]["input"];
         };
       }
       export type UsersListInput = Users["list"]["input"];
-      export type UsersListInputParsed = Users["list"]["parsed"];
+      export type UsersListInputParsed = Users["list"]["inputParsed"];
       export type UsersGetInput = Users["get"]["input"];
-      export type UsersGetInputParsed = Users["get"]["parsed"];
+      export type UsersGetInputParsed = Users["get"]["inputParsed"];
       export type UsersDeleteInput = Users["delete"]["input"];
-      export type UsersDeleteInputParsed = Users["delete"]["parsed"];
+      export type UsersDeleteInputParsed = Users["delete"]["inputParsed"];
       export type UsersWithDashInput = Users["with-dash"]["input"];
-      export type UsersWithDashInputParsed = Users["with-dash"]["parsed"];
+      export type UsersWithDashInputParsed = Users["with-dash"]["inputParsed"];
       export interface ping {
         input: {
           value: User;
         };
-        parsed: ping["input"];
+        inputParsed: ping["input"];
       }
       export type PingInput = ping["input"];
-      export type PingInputParsed = ping["parsed"];
+      export type PingInputParsed = ping["inputParsed"];
     }
     "
   `);
@@ -332,7 +332,7 @@ test("types of operations are checked", async () => {
     "src/index.ts": `
       import type { listPets } from "./main.tsp";
       export const sent: listPets["input"] = {};
-      export const parsed: listPets["parsed"] = {};
+      export const parsed: listPets["inputParsed"] = {};
     `,
   });
   const output = await project.tsc();
@@ -348,7 +348,7 @@ const editorFiles = {
   "src/index.ts": `
     import type { Pets } from "./main.tsp";
     export const sent = (input: Pets["list"]["input"]) => input.limit;
-    export const parsed = (value: Pets["list"]["parsed"]) => value.limit;
+    export const parsed = (value: Pets["list"]["inputParsed"]) => value.limit;
   `,
 };
 
@@ -418,35 +418,35 @@ test("the types of operations have names of their own", async () => {
       input: {
         limit?: number;
       };
-      parsed: listPets["input"] & {
+      inputParsed: listPets["input"] & {
         limit: number;
       };
       output: { status: 204; body: undefined };
       error: never;
     }
-    export type ListPetsInputParsed = listPets["parsed"];
+    export type ListPetsInputParsed = listPets["inputParsed"];
     export type ListPetsOutput = listPets["output"];
     export type ListPetsError = listPets["error"];
     export interface pet_groups {
       delete: {
         input: {};
-        parsed: pet_groups["delete"]["input"];
+        inputParsed: pet_groups["delete"]["input"];
         output: { status: 204; body: undefined };
         error: never;
       };
       "with-dash": {
         input: {};
-        parsed: pet_groups["with-dash"]["input"];
+        inputParsed: pet_groups["with-dash"]["input"];
         output: { status: 204; body: undefined };
         error: never;
       };
     }
     export type PetGroupsDeleteInput = pet_groups["delete"]["input"];
-    export type PetGroupsDeleteInputParsed = pet_groups["delete"]["parsed"];
+    export type PetGroupsDeleteInputParsed = pet_groups["delete"]["inputParsed"];
     export type PetGroupsDeleteOutput = pet_groups["delete"]["output"];
     export type PetGroupsDeleteError = pet_groups["delete"]["error"];
     export type PetGroupsWithDashInput = pet_groups["with-dash"]["input"];
-    export type PetGroupsWithDashInputParsed = pet_groups["with-dash"]["parsed"];
+    export type PetGroupsWithDashInputParsed = pet_groups["with-dash"]["inputParsed"];
     export type PetGroupsWithDashOutput = pet_groups["with-dash"]["output"];
     export type PetGroupsWithDashError = pet_groups["with-dash"]["error"];
     export namespace Admin {
@@ -456,33 +456,33 @@ test("the types of operations have names of their own", async () => {
       }
       export interface get {
         input: {};
-        parsed: get["input"];
+        inputParsed: get["input"];
         output: { status: 204; body: undefined };
         error: never;
       }
       export type GetInput = get["input"];
-      export type GetInputParsed = get["parsed"];
+      export type GetInputParsed = get["inputParsed"];
       export type GetOutput = get["output"];
       export type GetError = get["error"];
       export interface listPets {
         input: {};
-        parsed: listPets["input"];
+        inputParsed: listPets["input"];
         output: { status: 204; body: undefined };
         error: never;
       }
       export type ListPetsInput = listPets["input"];
-      export type ListPetsInputParsed = listPets["parsed"];
+      export type ListPetsInputParsed = listPets["inputParsed"];
       export type ListPetsOutput = listPets["output"];
       export type ListPetsError = listPets["error"];
     }
     export interface save {
       input: {};
-      parsed: save["input"];
+      inputParsed: save["input"];
       output: { status: 204; body: undefined };
       error: never;
     }
     export type SaveInput = save["input"];
-    export type SaveInputParsed = save["parsed"];
+    export type SaveInputParsed = save["inputParsed"];
     export type SaveOutput = save["output"];
     export type SaveError = save["error"];
     type GetInput$1 = GetInput;

@@ -269,11 +269,10 @@ class Renderer {
           const own = type.kind === "Interface" && this.#fileOf(operation) === this.#file;
           const id = (own && operation.node?.id) || item.id;
           const names = type.kind === "Interface" ? [item.id.sv, operation.name] : [item.id.sv];
-          const members = ["input", "parsed"];
+          const members = ["input", "inputParsed"];
           if (httpOperation(this.#program, operation)) members.push("output", "error");
           return members.map((member) => ({
-            // On its own, "parsed" does not say what was parsed.
-            name: pascalCase(...names, ...(member === "parsed" ? ["input", member] : [member])),
+            name: pascalCase(...names, member),
             text: `${operationPath(item, type, operation)}["${member}"]`,
             id,
           }));
@@ -384,7 +383,7 @@ class Renderer {
       this.builder.append(indent);
     }
     // Based on the input rather than written out, so that renaming a parameter reaches both.
-    this.builder.append(`};\n${indent}parsed: ${path}["input"]`);
+    this.builder.append(`};\n${indent}inputParsed: ${path}["input"]`);
     const defaults = properties.filter((p) => p.optional && p.defaultValue);
     if (defaults.length > 0) {
       this.builder.append(" & {\n");
