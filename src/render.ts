@@ -19,6 +19,7 @@ import {
   isStdNamespace,
   isTemplateDeclaration,
   isTemplateDeclarationOrInstance,
+  isVoidType,
   type Model,
   type ModelProperty,
   normalizePath,
@@ -42,16 +43,7 @@ import {
 import { type AliasStatementNode, type IdentifierNode, type Node, SyntaxKind } from "./ast.ts";
 import { getTsType, type TsType } from "./decorators.ts";
 import { importedName, tokenizeExpression } from "./expression.ts";
-import {
-  httpOperation,
-  httpPartType,
-  isContentType,
-  isHttpFile,
-  isVisible,
-  requestVisibility,
-  responseVisibility,
-  type Visibility,
-} from "./http.ts";
+import { httpPartType, isContentType, isHttpFile, isVisible, type Visibility } from "./http.ts";
 import {
   type DeclarationNode,
   declarationPath,
@@ -65,6 +57,7 @@ import {
   propertyKey,
   tsName,
 } from "./names.ts";
+import { operationMembers, protocolOf } from "./operation.ts";
 import { streamOf } from "./stream.ts";
 import { type Visibilities, visibilitiesOf } from "./visibility.ts";
 
@@ -411,9 +404,7 @@ class Renderer {
           const own = type.kind === "Interface" && this.#fileOf(operation) === this.#file;
           const id = (own && operation.node?.id) || item.id;
           const names = type.kind === "Interface" ? [item.id.sv, operation.name] : [item.id.sv];
-          const members = httpOperation(this.#program, operation)
-            ? ["method", "path", "input", "parsedInput", "output", "error"]
-            : ["input", "parsedInput"];
+          const members = operationMembers(protocolOf(this.#program, operation));
           const deprecated = this.#deprecation(operation) ?? this.#deprecation(type);
           return members.map((member) => ({
             deprecated,
@@ -560,7 +551,7 @@ class Renderer {
   /** Writes the members of the type of `operation`, which is available as `path`. */
   #writeOperationBody(operation: Operation, path: string, scope: string[], indent: string): void {
     const { parameters } = operation;
-    const http = httpOperation(this.#program, operation);
+    const { http, input, kind, output } = protocolOf(this.#program, operation);
     const body = http?.parameters.body;
     if (body?.bodyKind === "file" && body.property) this.#fileBodies.add(body.property);
 
@@ -570,12 +561,17 @@ class Renderer {
       this.builder.append(`${indent}method: ${JSON.stringify(http.verb)};\n`);
       this.builder.append(`${indent}path: ${JSON.stringify(route)};\n`);
     }
-    this.#seenWith(http && requestVisibility(this.#program, http), () =>
-      this.#writeInput(parameters, path, scope, indent),
-    );
-    if (http) {
-      this.#seenWith(responseVisibility(), () => this.#writeResponses(http, scope, indent));
-    }
+    if (kind) this.builder.append(`${indent}kind: ${JSON.stringify(kind)};\n`);
+    this.#seenWith(input, () => this.#writeInput(parameters, path, scope, indent));
+    this.#seenWith(output, () => {
+      if (http) this.#writeResponses(http, scope, indent);
+      else this.#write(`${indent}output: ${this.#result(operation, scope)};\n`);
+    });
+  }
+
+  /** What `operation` returns, when that is not the body of a response. */
+  #result({ returnType }: Operation, scope: string[]): string {
+    return isVoidType(returnType) ? "undefined" : this.#text(returnType, scope);
   }
 
   #writeInput(parameters: Model, path: string, scope: string[], indent: string): void {

@@ -175,7 +175,8 @@ type with such a name, that type is kept and the member is the only way to get t
   with the names in lower case. The values have the type from TypeSpec, although a client receives strings.
 - Responses that are a stream also have `stream`, see [Streams](#streams).
 - A `null` in the return type, as in `Pet | null`, is a `body` with the status 200.
-- `method`, `path`, `output` and `error` only exist in programs that import `@typespec/http`.
+- `method`, `path` and `error` only exist in programs that import `@typespec/http`. Without it, `output`
+  is what the operation returns, as in `Pet[]`. See also [GraphQL](#graphql).
 - A `@body` that is a `File` of `@typespec/http` is a `Blob`.
 
 #### Visibility
@@ -239,6 +240,31 @@ type Line = LogsOutput["stream"]; // Log
 - `data` is what you get after parsing it. The events of a union member without a name are `"message"`,
   like in `EventSource`. With `@data` on a property, `data` only has the value of that property.
 - Streams in requests only have their `body`.
+
+#### GraphQL
+
+An operation with `@query`, `@mutation` or `@subscription` of `@typespec/graphql` has that as its `kind`,
+and its `output` is the type of the field:
+
+```typespec
+@query op user(id: string): User | null;
+```
+
+```ts
+import type { UserInput, UserKind, UserOutput } from "./api/main.tsp";
+
+type Kind = UserKind; // "query"
+type Arguments = UserInput; // { id: string }
+type Result = UserOutput; // User | null
+```
+
+- `output` has all fields, so it fits a resolver. What a client gets depends on the fields that it selects.
+- `@visibility` applies as in the schema: input is `Create` and `Update` for mutations, or else `Read` and
+  `Query`. Output is `Read`.
+- Operations that are only in `@operationFields` have no `kind`, and `@visibility` does not apply to them.
+  They are not part of the type of the model either.
+- Names and values are those of TypeSpec, although the schema can have others, such as `ADMIN` for an
+  `enum` member `admin: "admin"`. An optional property is not `null`, unless you add `| null`.
 
 #### All operations
 
