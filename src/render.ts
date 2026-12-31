@@ -598,29 +598,39 @@ class Renderer {
   }
 
   #writeResponses({ operation, responses }: HttpOperation, scope: string[], indent: string): void {
-    const output: { status: number | string; body: string }[] = [];
+    const output: { status: number | string; body: string; headers: string }[] = [];
     const error: typeof output = [];
     // `@typespec/http` leaves `null` out of the responses, unless it is in a union that it keeps.
     let missesNull = this.#isNullable(operation.returnType);
     for (const { statusCodes, type, responses: contents } of responses) {
       // Ranges and the default response have no literal type.
       const status = typeof statusCodes === "number" ? statusCodes : "number";
-      for (const { body } of contents) {
+      for (const { body, headers } of contents) {
         const isError = [type, body?.type].some((t) => t && isErrorModel(this.#program, t));
         const text = body ? this.#responseBody(body, scope) : "undefined";
-        (isError ? error : output).push({ body: text, status });
+        (isError ? error : output).push({
+          body: text,
+          headers: this.#responseHeaders(headers, scope),
+          status,
+        });
         if (!isError && status === 200 && body && this.#isNullable(body.type)) missesNull = false;
       }
     }
     if (missesNull) {
-      const success = output.find(({ status, body }) => status === 200 && body !== "undefined");
+      // Without a value there are no headers either.
+      const success = output.find(
+        ({ status, body, headers }) => status === 200 && body !== "undefined" && !headers,
+      );
       if (success) success.body = unionOf([success.body, "null"]);
-      else output.push({ body: "null", status: 200 });
+      else output.push({ body: "null", headers: "", status: 200 });
     }
     const readonly = this.#propertyModifier;
     const text = (all: typeof output) =>
       unionOf(
-        all.map(({ status, body }) => `{ ${readonly}status: ${status}; ${readonly}body: ${body} }`),
+        all.map(
+          ({ status, body, headers }) =>
+            `{ ${readonly}status: ${status}; ${readonly}body: ${body}${headers && `; ${readonly}headers: ${headers}`} }`,
+        ),
       );
     this.#write(`${indent}output: ${text(output)};\n`);
     this.#write(`${indent}error: ${text(error)};\n`);
@@ -632,6 +642,15 @@ class Renderer {
     return [...type.variants.values()].some(
       (variant) => isNullType(variant.type) || this.#isNullable(variant.type),
     );
+  }
+
+  /** The declared headers by their name in lower case, or nothing when there are none. */
+  #responseHeaders(headers: Record<string, ModelProperty> = {}, scope: string[]): string {
+    const members = Object.entries(headers).map(
+      ([name, property]) =>
+        `${this.#propertyModifier}${propertyKey(name.toLowerCase())}${property.optional ? "?" : ""}: ${this.#propertyText(property, scope)}`,
+    );
+    return members.length > 0 ? `{ ${members.join("; ")} }` : "";
   }
 
   #responseBody({ bodyKind, type, property }: HttpPayloadBody, scope: string[]): string {
