@@ -82,10 +82,10 @@ test("models", async () => {
     export type Names = string[];
     export interface read {
       input: {};
-      parsed: read["input"];
+      inputParsed: read["input"];
     }
     export type ReadInput = read["input"];
-    export type ReadInputParsed = read["parsed"];
+    export type ReadInputParsed = read["inputParsed"];
     "
   `);
 });
@@ -259,18 +259,18 @@ test("aliases", async () => {
     export type my_name = string;
     export interface read {
       input: {};
-      parsed: read["input"];
+      inputParsed: read["input"];
     }
     export type ReadInput = read["input"];
-    export type ReadInputParsed = read["parsed"];
+    export type ReadInputParsed = read["inputParsed"];
     export interface Reads {
       read: {
         input: {};
-        parsed: Reads["read"]["input"];
+        inputParsed: Reads["read"]["input"];
       };
     }
     export type ReadsReadInput = Reads["read"]["input"];
-    export type ReadsReadInputParsed = Reads["read"]["parsed"];
+    export type ReadsReadInputParsed = Reads["read"]["inputParsed"];
     export namespace Inner {
       export type Pet = Pet$2;
     }
@@ -349,10 +349,10 @@ test("namespace blocks become namespaces", async () => {
     export namespace OnlyOps {
       export interface ping {
         input: {};
-        parsed: ping["input"];
+        inputParsed: ping["input"];
       }
       export type PingInput = ping["input"];
-      export type PingInputParsed = ping["parsed"];
+      export type PingInputParsed = ping["inputParsed"];
     }
     type Pet$1 = Pet;
     "
