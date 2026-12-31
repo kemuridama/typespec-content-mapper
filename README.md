@@ -127,19 +127,22 @@ tuples. Types that you set with `@tsType` stay as they are.
 
 ### Operations
 
-An `op` has the types of its input and output, and an `interface` has a member for each of its operations.
+An `op` has the types of its method, path, input and output, and an `interface` has a member for each of its operations.
 
 ```typespec
-op listPets(@query limit?: integer = 20): Pet[];
+@route("/pets") op listPets(@query limit?: integer = 20): Pet[];
 
+@route("/groups")
 interface Groups {
-  delete(@path id: string): void;
+  @delete delete(@path id: string): void;
 }
 ```
 
 ```ts
 import type {
   GroupsDeleteInput,
+  GroupsDeleteMethod,
+  GroupsDeletePath,
   ListPetsInput,
   ListPetsOutput,
   ListPetsParsedInput,
@@ -148,6 +151,8 @@ import type {
 type Sent = ListPetsInput; // { limit?: number }
 type Received = ListPetsParsedInput; // { limit: number }
 type GroupId = GroupsDeleteInput["id"];
+type Method = GroupsDeleteMethod; // "delete"
+type Path = GroupsDeletePath; // "/groups/{id}"
 type Result = ListPetsOutput; // { status: 200; body: Pet[] }
 ```
 
@@ -155,6 +160,9 @@ These names are the interface, the operation and the member in PascalCase. The s
 members of `listPets` and `Groups`, as in `Groups["delete"]["input"]`. When a namespace already has a
 type with such a name, that type is kept and the member is the only way to get the other one.
 
+- `method` is in lower case. `path` is the whole route with its parameters as in `{id}`, like the paths
+  of OpenAPI. It has no query, and nothing of `@server`. Set the option `pathStyle` to `"colon"` to get
+  `:id` instead, like the routes of Hono and Express. The default is `"braces"`.
 - `input` is what a client sends. It has all parameters together, whether they are in the path, the
   query, a header or the body. The `Content-Type` header is left out.
 - `parsedInput` is what a server has once it filled in the default values. This does not reach into nested models.
@@ -163,7 +171,7 @@ type with such a name, that type is kept and the member is the only way to get t
   marked with `@error` are in `error` instead. The `status` is `number` for a range of status codes and
   for errors without one. Headers are not included.
 - A `null` in the return type, as in `Pet | null`, is a `body` with the status 200.
-- `output` and `error` only exist in programs that import `@typespec/http`.
+- `method`, `path`, `output` and `error` only exist in programs that import `@typespec/http`.
 - A `@body` that is a `File` of `@typespec/http` is a `Blob`.
 
 ## Use your own TypeScript types
