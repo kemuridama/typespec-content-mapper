@@ -21,10 +21,13 @@ export const renderFiles = async (
   const compilation = await compileProject(join(dir, "main.tsp"));
   expect(compilation.program.diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual([]);
   const file = compilation.locate(join(dir, target))!;
-  return render(compilation.program, file, "utf-16", options).builder.text.replace(
-    /export \{\};\n$/,
-    "",
-  );
+  return render(
+    compilation.program,
+    file,
+    "utf-16",
+    options,
+    compilation.entrypoint,
+  ).builder.text.replace(/export \{\};\n$/, "");
 };
 
 export const renderText = (text: string) => renderFiles({ "main.tsp": text });

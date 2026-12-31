@@ -100,6 +100,13 @@ test("operations have the type of their input", async () => {
     export type DeleteParsedInput = delete_["parsedInput"];
     export type DeleteOutput = delete_["output"];
     export type DeleteError = delete_["error"];
+    /** All operations of the program. */
+    export interface Operations {
+      updatePet: updatePet;
+      whole: whole;
+      uploadFile: uploadFile;
+      delete: delete_;
+    }
     "
   `);
 });
@@ -246,6 +253,17 @@ test("operations have the types of their responses", async () => {
     export type PetsRemoveParsedInput = Pets["remove"]["parsedInput"];
     export type PetsRemoveOutput = Pets["remove"]["output"];
     export type PetsRemoveError = Pets["remove"]["error"];
+    /** All operations of the program. */
+    export interface Operations {
+      create: create;
+      either: either;
+      wrapped: wrapped;
+      ranged: ranged;
+      list: list;
+      download: download;
+      unmarked: unmarked;
+      Pets: Pets;
+    }
     "
   `);
 });
@@ -370,6 +388,13 @@ test("interfaces have a member for each operation", async () => {
       export type PingInput = ping["input"];
       export type PingParsedInput = ping["parsedInput"];
     }
+    /** All operations of the program. */
+    export interface Operations {
+      "Admin.Users": Admin.Users;
+      "Admin.ping": Admin.ping;
+      Base: Base;
+    }
+    import type { Base } from "./base.tsp";
     "
   `);
 });
@@ -557,8 +582,17 @@ test("the types of operations have names of their own", async () => {
     export type SaveParsedInput = save["parsedInput"];
     export type SaveOutput = save["output"];
     export type SaveError = save["error"];
+    /** All operations of the program. */
+    export interface Operations {
+      listPets: listPets;
+      "pet-groups": pet_groups;
+      "Admin.get": Admin.get;
+      "Admin.listPets": Admin.listPets;
+      save: save;
+      Base: Base;
+    }
     type GetInput$1 = GetInput;
-    import type { SaveInput as SaveInput$1 } from "./base.tsp";
+    import type { SaveInput as SaveInput$1, Base } from "./base.tsp";
     "
   `);
 });
@@ -674,4 +708,75 @@ test("the parameters of a path can start with a colon", async () => {
   expect(await project.tsc()).toMatch(
     /^tsconfig\.json\(1,\d+\): error tsp5: 'pathStyle' must be 'braces' or 'colon'\./,
   );
+});
+
+test("the entry point exports all operations together", async () => {
+  const files = {
+    "a.tsp": `
+      namespace A;
+      @TypeSpec.Http.route("/groups") interface Groups { list(): void; }
+      @TypeSpec.Http.route("/a") interface Same { list(): void; }
+    `,
+    "b.tsp": `
+      namespace B;
+      @TypeSpec.Http.route("/b") interface Same { list(): void; }
+      @TypeSpec.Http.route("/c") interface \`with-dash\` { list(): void; }
+      @TypeSpec.Http.route("/d") op Operations(): void;
+    `,
+    "main.tsp": `
+      import "@typespec/http"; import "./a.tsp"; import "./b.tsp";
+      namespace Api;
+      model Groups {}
+      op health(): void;
+      namespace Admin { @TypeSpec.Http.route("/admin") interface Users { list(): void; } }
+      interface Template<T> { get(value: T): void; }
+    `,
+  };
+  const text = await renderFiles(files);
+  expect(text.slice(text.indexOf("/** All"))).toMatchInlineSnapshot(`
+    "/** All operations of the program. */
+    export interface Operations {
+      health: health;
+      "Admin.Users": Admin.Users;
+      Groups: Groups$1;
+      "A.Same": Same;
+      "B.Same": Same$1;
+      "with-dash": with_dash;
+      Operations: Operations$1;
+    }
+    import type { Groups as Groups$1, Same } from "./a.tsp";
+    import type { Same as Same$1, with_dash, Operations as Operations$1 } from "./b.tsp";
+    "
+  `);
+  expect(await renderFiles(files, "a.tsp")).not.toContain("All operations");
+  const declared = await renderFiles({ "main.tsp": `model Operations {} op ping(): void;` });
+  expect(declared).not.toContain("All operations");
+});
+
+test.for(["interface", "type"])("all operations can be compared with %s", async (kind) => {
+  const files = {
+    "src/index.ts": `
+      import type { Operations } from "./main.tsp";
+      type PathOf<O> = O extends { path: infer P } ? P : never;
+      type Paths<T> = { [K in keyof T]: { [O in keyof T[K]]: PathOf<T[K][O]> } };
+      export const paths: Paths<Operations> = {
+        Groups: { list: "/groups" },
+        Pets: { list: "/pets" },
+      };
+    `,
+    "src/main.tsp": `import "@typespec/http"; import "./routes.tsp";`,
+    "src/routes.tsp": `
+      using TypeSpec.Http;
+      @route("/groups") interface Groups { list(): void; }
+      @route("/pets") interface Pets { list(): void; }
+    `,
+    "tsconfig.json": tsconfig({ declarationKind: kind, entrypoint: "src/main.tsp" }),
+  };
+  const project = createFixture(files);
+  expect(await project.tsc("-b")).toBe("");
+  // A new interface is noticed without a change to the entry point.
+  project.write({
+    "src/routes.tsp": `${files["src/routes.tsp"]} @route("/new") interface New { list(): void; }`,
+  });
+  expect(await project.tsc("-b")).toContain("Property 'New' is missing");
 });
