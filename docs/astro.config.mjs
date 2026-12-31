@@ -15,7 +15,7 @@ export default defineConfig({
       sidebar: [
         { label: "Getting started", slug: "getting-started" },
         {
-          items: ["guides/operations", "guides/custom-types", "guides/bundlers"],
+          items: ["guides/operations", "guides/custom-types", "guides/schemas", "guides/bundlers"],
           label: "Guides",
         },
         {
