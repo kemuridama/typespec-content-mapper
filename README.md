@@ -82,7 +82,7 @@ Types describe the JSON representation of your API, so you can use them for the 
 - Templates are not exported, and neither is an `alias` of an operation, an interface or a namespace.
 - Where an `alias` is used, the type that it stands for is written instead of its name.
 - Types of libraries such as `@typespec/http` are written out where they are used.
-- `@visibility` is ignored: all properties are included.
+- `@visibility` applies to operations, see [Visibility](#visibility). The model itself has all properties.
 
 Only `import type` works. There are no values to import at run time, not even for an `enum`.
 
@@ -173,6 +173,39 @@ type with such a name, that type is kept and the member is the only way to get t
 - A `null` in the return type, as in `Pet | null`, is a `body` with the status 200.
 - `method`, `path`, `output` and `error` only exist in programs that import `@typespec/http`.
 - A `@body` that is a `File` of `@typespec/http` is a `Blob`.
+
+#### Visibility
+
+In programs that import `@typespec/http`, operations only have the properties that `@visibility` allows:
+
+```typespec
+model Pet {
+  @visibility(Lifecycle.Read) id: string;
+  @visibility(Lifecycle.Create) password: string;
+  name: string;
+}
+
+@post op createPet(@body pet: Pet): void;
+@get op listPets(): Pet[];
+```
+
+```ts
+import type { Pet, PetCreate, PetRead } from "./api/main.tsp";
+
+type All = Pet; // { id: string; password: string; name: string }
+type Sent = PetCreate; // { password: string; name: string }, in the input of createPet
+type Received = PetRead; // { id: string; name: string }, in the output of listPets
+```
+
+- Output is `Read`. Input depends on the method, as in `@typespec/http`: `Create` for POST, `CreateOrUpdate`
+  for PUT, `Update` for PATCH, `Delete` for DELETE and `Query` for GET and HEAD. `@parameterVisibility` changes it.
+- A model or union only has such a type when an operation uses it that way and it loses a property,
+  itself or in a type inside of it. Otherwise operations use `Pet`.
+- When the `.tsp` file declares a type with the same name, that type is kept and the properties are
+  written out in place.
+- They are always a type alias, whatever `declarationKind` is.
+
+#### All operations
 
 The entry point also exports all operations of the program as `Operations`, no matter which file they
 are in. With it, you can check that an application implements every one of them:

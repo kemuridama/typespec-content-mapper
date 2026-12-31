@@ -5,6 +5,7 @@ import {
   getDirectoryPath,
   getDiscriminatedUnion,
   getDoc,
+  getEffectiveModelType,
   getEncode,
   getRelativePathFromDirectory,
   getSourceLocation,
@@ -40,7 +41,16 @@ import {
 import { type AliasStatementNode, type IdentifierNode, type Node, SyntaxKind } from "./ast.ts";
 import { getTsType, type TsType } from "./decorators.ts";
 import { importedName, tokenizeExpression } from "./expression.ts";
-import { httpOperation, httpPartType, isContentType, isHttpFile } from "./http.ts";
+import {
+  httpOperation,
+  httpPartType,
+  isContentType,
+  isHttpFile,
+  isVisible,
+  requestVisibility,
+  responseVisibility,
+  type Visibility,
+} from "./http.ts";
 import {
   type DeclarationNode,
   declarationPath,
@@ -54,6 +64,7 @@ import {
   propertyKey,
   tsName,
 } from "./names.ts";
+import { type Visibilities, visibilitiesOf } from "./visibility.ts";
 
 const JSON_MIME_TYPE = "application/json";
 
@@ -103,6 +114,18 @@ interface ObjectShape {
   additional?: Type;
   /** A base model that has a name in the generated module. */
   base?: Model;
+}
+
+/** Types as they are with one visibility. */
+interface View {
+  /** `undefined` for all properties, no matter their `@visibility`. */
+  visibility: Visibility | undefined;
+  /** Types being written out in place, to notice recursion. */
+  expanding: Set<Type>;
+  /** Names of the aliases for types that contain themselves. */
+  recursive: Map<Type, string>;
+  /** Names of the aliases for exported types that a nested namespace hides. */
+  hidden: Map<Type, string>;
 }
 
 /** How object types are declared. */
@@ -163,14 +186,12 @@ class Renderer {
   readonly #arrayModifier: string;
   readonly #items: Item[];
   readonly #names: ModuleNames;
-  /** Types being written out in place, to notice recursion. */
-  readonly #expanding = new Set<Type>();
+  readonly #visibilities: Visibilities;
+  readonly #views = new Map<Visibility | undefined, View>();
+  /** How types are written at the moment. */
+  #view: View;
   /** Module-private aliases, in the order they are requested. */
   readonly #aliases: { name: string; text: () => string }[] = [];
-  /** Names of the aliases for types that contain themselves. */
-  readonly #recursive = new Map<Type, string>();
-  /** Names of the aliases for exported types that a nested namespace hides. */
-  readonly #hidden = new Map<Type, string>();
   /** All operations of the program by name, when this module exports them together. */
   readonly #allOperations = new Map<string, OperationsNode>();
   readonly #operationAliases = new Map<OperationsNode, OperationAlias[]>();
@@ -185,6 +206,10 @@ class Renderer {
   readonly #fileBodies = new Set<ModelProperty>();
   /** How to write the global classes that are used, by their name. */
   readonly #globals = new Map<string, string>();
+  /** Whether the names of `Omit` and `Pick` are free, once a variant needs them. */
+  #hasUtilities: boolean | undefined;
+  /** Name of the type parameter in variants, once it is needed. */
+  #key: string | undefined;
 
   constructor(program: Program, file: string, encoding: PositionEncoding, options: RenderOptions) {
     const script = program.sourceFiles.get(file)!;
@@ -201,9 +226,39 @@ class Renderer {
       return kind !== "Operation" && kind !== "Interface" && kind !== "Namespace";
     });
     this.#names = new ModuleNames(this.#items);
+    this.#visibilities = visibilitiesOf(program);
+    this.#view = this.#viewOf(undefined);
+    this.#declareVariants(this.#items, []);
     // Before anything is written, because these names can hide others.
     this.#declareOperationAliases(this.#items, []);
     this.builder = new MappedCodeBuilder(this.#source, { positionEncoding: encoding });
+  }
+
+  #viewOf(visibility: Visibility | undefined): View {
+    const view = this.#views.get(visibility) ?? {
+      expanding: new Set(),
+      hidden: new Map(),
+      recursive: new Map(),
+      visibility,
+    };
+    this.#views.set(visibility, view);
+    return view;
+  }
+
+  /** Runs `write` with the properties that `visibility` leaves. */
+  #seenWith<T>(visibility: Visibility | undefined, write: () => T): T {
+    const outer = this.#view;
+    this.#view = this.#viewOf(visibility);
+    try {
+      return write();
+    } finally {
+      this.#view = outer;
+    }
+  }
+
+  #isVisible(property: ModelProperty): boolean {
+    const { visibility } = this.#view;
+    return visibility === undefined || isVisible(this.#program, property, visibility);
   }
 
   /** Makes the module export the type `Operations`, unless it already has something of that name. */
@@ -327,6 +382,21 @@ class Renderer {
     this.#importOrigins.set(key, origins);
   }
 
+  #declareVariants(items: Item[], scope: string[]): void {
+    for (const item of items) {
+      if ("items" in item) {
+        this.#declareVariants(item.items, [...scope, tsName(item.node.id.sv)]);
+      } else {
+        const type = this.#program.checker.getTypeForNode(item);
+        // An alias has the type that it stands for, which another declaration writes.
+        if (type.node !== item) continue;
+        for (const name of this.#visibilities.variantsOf(type).values()) {
+          this.#names.declare(name, scope);
+        }
+      }
+    }
+  }
+
   #declareOperationAliases(items: Item[], scope: string[]): void {
     for (const item of items) {
       if ("items" in item) {
@@ -385,11 +455,55 @@ class Renderer {
     if (type.kind === "Model" && !tsType && !elementType(type)) {
       this.#writeObjectHead(node, indent);
       this.#writeObjectBody(type, scope, indent);
-      return;
+    } else {
+      this.builder.append(`${indent}export type `);
+      this.#writeName(node.id, tsName(node.id.sv), TYPE_NAME_FEATURES);
+      this.#write(` = ${this.#definition(type, scope)};\n`);
     }
-    this.builder.append(`${indent}export type `);
-    this.#writeName(node.id, tsName(node.id.sv), TYPE_NAME_FEATURES);
-    this.#write(` = ${this.#definition(type, scope)};\n`);
+    for (const [visibility, name] of this.#visibilities.variantsOf(type)) {
+      this.#writeDoc(type, indent);
+      this.builder.append(`${indent}export type `);
+      this.#writeName(node.id, name, SpanMapFeature.Definition);
+      const text = this.#seenWith(visibility, () => this.#variant(type, scope));
+      this.#write(` = ${text};\n`);
+    }
+  }
+
+  /**
+   * What the current visibility leaves of an exported type. Based on that type rather than written
+   * out, so that renaming a property reaches both.
+   */
+  #variant(type: NamedType, scope: string[]): string {
+    // An index signature has to cover the other properties, and `Omit` would drop those.
+    if (type.kind !== "Model" || elementType(type) || additionalType(type)) {
+      return this.#definition(type, scope);
+    }
+    this.#hasUtilities ??= ["Omit", "Pick"].every((name) => this.#names.unique(name) === name);
+    if (!this.#hasUtilities) return this.#definition(type, scope);
+
+    const { visibility } = this.#view;
+    const [all, properties] = this.#seenWith(undefined, () => [
+      this.#reference(type, scope),
+      this.#objectShape(type, false).properties,
+    ]);
+    const omitted: string[] = [];
+    const changed: string[] = [];
+    for (const property of properties) {
+      const isLeft = this.#isVisible(property);
+      if (isLeft && !this.#visibilities.isAffected(this.#valueOf(property), visibility!)) continue;
+      const name = JSON.stringify(resolveEncodedName(this.#program, property, JSON_MIME_TYPE));
+      omitted.push(name);
+      if (!isLeft) continue;
+      this.#key ??= this.#names.unique("K");
+      const text = this.#propertyText(property, scope);
+      changed.push(` & { [${this.#key} in keyof Pick<${all}, ${name}>]: ${text} }`);
+    }
+    return `Omit<${all}, ${unionOf(omitted)}>${changed.join("")}`;
+  }
+
+  /** What decides the type of `property`: itself when it has `@tsType`, or else its type. */
+  #valueOf(property: ModelProperty): Type {
+    return getTsType(this.#program, property) ? property : property.type;
   }
 
   /** Starts the declaration of an object type, up to and including its name. */
@@ -443,14 +557,23 @@ class Renderer {
     const body = http?.parameters.body;
     if (body?.bodyKind === "file" && body.property) this.#fileBodies.add(body.property);
 
-    const shape = this.#objectShape(parameters, false);
-    const properties = shape.properties.filter((p) => !isContentType(this.#program, p));
     if (http) {
       const route =
         this.#pathStyle === "colon" ? http.path.replaceAll(/\{([^{}]+)\}/g, ":$1") : http.path;
       this.builder.append(`${indent}method: ${JSON.stringify(http.verb)};\n`);
       this.builder.append(`${indent}path: ${JSON.stringify(route)};\n`);
     }
+    this.#seenWith(http && requestVisibility(this.#program, http), () =>
+      this.#writeInput(parameters, path, scope, indent),
+    );
+    if (http) {
+      this.#seenWith(responseVisibility(), () => this.#writeResponses(http, scope, indent));
+    }
+  }
+
+  #writeInput(parameters: Model, path: string, scope: string[], indent: string): void {
+    const shape = this.#objectShape(parameters, false);
+    const properties = shape.properties.filter((p) => !isContentType(this.#program, p));
     this.builder.append(`${indent}input: {`);
     if (properties.length > 0 || shape.additional) {
       this.builder.append("\n");
@@ -466,7 +589,6 @@ class Renderer {
       this.builder.append(`${indent}}`);
     }
     this.builder.append(";\n");
-    if (http) this.#writeResponses(http, scope, indent);
   }
 
   #writeResponses({ operation, responses }: HttpOperation, scope: string[], indent: string): void {
@@ -510,7 +632,13 @@ class Renderer {
     if (bodyKind === "file" && !getTsType(this.#program, property ?? type)) {
       return getTsType(this.#program, type) ? this.#text(type, scope) : this.#global("Blob");
     }
-    return property ? this.#propertyText(property, scope) : this.#text(type, scope);
+    if (property) return this.#propertyText(property, scope);
+    // `@typespec/http` copies a model without the properties that are not visible.
+    const named =
+      type.kind === "Model" && !type.name
+        ? getEffectiveModelType(this.#program, type, (p) => this.#isVisible(p))
+        : type;
+    return this.#text(named, scope);
   }
 
   #writeObjectBody(model: Model, scope: string[], indent: string): void {
@@ -637,7 +765,12 @@ class Renderer {
 
   /** How `type` is written where it is used: by name when it has one, or else in place. */
   #text(type: Type, scope: string[]): string {
-    if (this.#isExported(type)) return this.#reference(type as NamedType, scope);
+    const { visibility } = this.#view;
+    if (visibility !== undefined && !this.#visibilities.isAffected(type, visibility)) {
+      return this.#seenWith(undefined, () => this.#text(type, scope));
+    }
+    const hasName = visibility === undefined || this.#visibilities.variantsOf(type).has(visibility);
+    if (hasName && this.#isExported(type)) return this.#reference(type as NamedType, scope);
     return this.#definition(type, scope);
   }
 
@@ -792,25 +925,27 @@ class Renderer {
 
   /** Writes out a model or a union in place, falling back to an alias when it contains itself. */
   #expand(type: Model | Union, scope: string[]): string {
-    const alias = this.#recursive.get(type);
+    const { expanding, recursive } = this.#view;
+    const alias = recursive.get(type);
     if (alias) return alias;
     const write = (from: string[]) => {
-      this.#expanding.add(type);
+      expanding.add(type);
       const text = type.kind === "Model" ? this.#model(type, from) : this.#union(type, from);
-      this.#expanding.delete(type);
+      expanding.delete(type);
       return text;
     };
-    if (this.#expanding.has(type)) {
-      return this.#alias(this.#recursive, type, tsName(type.name || "Anonymous"), () => write([]));
+    if (expanding.has(type)) {
+      return this.#alias(recursive, type, tsName(type.name || "Anonymous"), () => write([]));
     }
     const text = write(scope);
-    return this.#recursive.get(type) ?? text;
+    return recursive.get(type) ?? text;
   }
 
   #alias(names: Map<Type, string>, type: Type, base: string, text: () => string): string {
     const name = this.#names.unique(base);
     names.set(type, name);
-    this.#aliases.push({ name, text });
+    const { visibility } = this.#view;
+    this.#aliases.push({ name, text: () => this.#seenWith(visibility, text) });
     return name;
   }
 
@@ -845,7 +980,9 @@ class Renderer {
     }
     return {
       // `never` is how TypeSpec removes a property.
-      properties: [...properties.values()].filter((property) => !isNeverType(property.type)),
+      properties: [...properties.values()].filter(
+        (property) => !isNeverType(property.type) && this.#isVisible(property),
+      ),
       ...(additional && { additional }),
       ...(base && { base }),
     };
@@ -855,8 +992,10 @@ class Renderer {
   #baseName(base: Model, scope: string[]): string {
     if (this.#isExported(base)) return this.#reference(base, scope);
     return (
-      this.#hidden.get(base) ??
-      this.#alias(this.#hidden, base, tsName(base.name || "Base"), () => this.#definition(base, []))
+      this.#view.hidden.get(base) ??
+      this.#alias(this.#view.hidden, base, tsName(base.name || "Base"), () =>
+        this.#definition(base, []),
+      )
     );
   }
 
@@ -948,10 +1087,14 @@ class Renderer {
 
   #reference(type: NamedType, scope: string[]): string {
     const path = declarationPath(type.node as DeclarationNode);
+    const { visibility } = this.#view;
+    const variant =
+      visibility === undefined ? undefined : this.#visibilities.variantsOf(type).get(visibility);
+    if (variant) path.splice(-1, 1, variant);
     return (
       this.#pathText(path, this.#fileOf(type)!, scope) ??
-      this.#hidden.get(type) ??
-      this.#alias(this.#hidden, type, path.at(-1)!, () => path.join("."))
+      this.#view.hidden.get(type) ??
+      this.#alias(this.#view.hidden, type, path.at(-1)!, () => path.join("."))
     );
   }
 
