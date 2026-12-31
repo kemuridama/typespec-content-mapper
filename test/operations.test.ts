@@ -45,6 +45,10 @@ test("operations have the type of their input", async () => {
       output: { status: 204; body: undefined };
       error: never;
     }
+    export type UpdatePetInput = updatePet["input"];
+    export type UpdatePetInputParsed = updatePet["parsed"];
+    export type UpdatePetOutput = updatePet["output"];
+    export type UpdatePetError = updatePet["error"];
     export interface whole {
       input: {
         id: PetId;
@@ -54,6 +58,10 @@ test("operations have the type of their input", async () => {
       output: { status: 204; body: undefined };
       error: never;
     }
+    export type WholeInput = whole["input"];
+    export type WholeInputParsed = whole["parsed"];
+    export type WholeOutput = whole["output"];
+    export type WholeError = whole["error"];
     export interface uploadFile {
       input: {
         file: Blob;
@@ -62,12 +70,20 @@ test("operations have the type of their input", async () => {
       output: { status: 204; body: undefined };
       error: never;
     }
+    export type UploadFileInput = uploadFile["input"];
+    export type UploadFileInputParsed = uploadFile["parsed"];
+    export type UploadFileOutput = uploadFile["output"];
+    export type UploadFileError = uploadFile["error"];
     export interface delete_ {
       input: {};
       parsed: delete_["input"];
       output: { status: 204; body: undefined };
       error: never;
     }
+    export type DeleteInput = delete_["input"];
+    export type DeleteInputParsed = delete_["parsed"];
+    export type DeleteOutput = delete_["output"];
+    export type DeleteError = delete_["error"];
     "
   `);
 });
@@ -106,42 +122,70 @@ test("operations have the types of their responses", async () => {
       output: { status: 201; body: Pet };
       error: { status: 404; body: { message: string } } | { status: number; body: Failure };
     }
+    export type CreateInput = create["input"];
+    export type CreateInputParsed = create["parsed"];
+    export type CreateOutput = create["output"];
+    export type CreateError = create["error"];
     export interface either {
       input: {};
       parsed: either["input"];
       output: { status: 200; body: Pet } | { status: 202; body: Pet } | { status: 204; body: undefined };
       error: never;
     }
+    export type EitherInput = either["input"];
+    export type EitherInputParsed = either["parsed"];
+    export type EitherOutput = either["output"];
+    export type EitherError = either["error"];
     export interface wrapped {
       input: {};
       parsed: wrapped["input"];
       output: { status: 200; body: Pet };
       error: { status: 409; body: Failure };
     }
+    export type WrappedInput = wrapped["input"];
+    export type WrappedInputParsed = wrapped["parsed"];
+    export type WrappedOutput = wrapped["output"];
+    export type WrappedError = wrapped["error"];
     export interface ranged {
       input: {};
       parsed: ranged["input"];
       output: { status: number; body: { note: string } };
       error: never;
     }
+    export type RangedInput = ranged["input"];
+    export type RangedInputParsed = ranged["parsed"];
+    export type RangedOutput = ranged["output"];
+    export type RangedError = ranged["error"];
     export interface list {
       input: {};
       parsed: list["input"];
       output: { status: 200; body: Pet[] };
       error: never;
     }
+    export type ListInput = list["input"];
+    export type ListInputParsed = list["parsed"];
+    export type ListOutput = list["output"];
+    export type ListError = list["error"];
     export interface download {
       input: {};
       parsed: download["input"];
       output: { status: 200; body: Blob };
       error: never;
     }
+    export type DownloadInput = download["input"];
+    export type DownloadInputParsed = download["parsed"];
+    export type DownloadOutput = download["output"];
+    export type DownloadError = download["error"];
     export interface unmarked {
       input: {};
       parsed: unmarked["input"];
       output: { status: 400; body: { reason: string } };
       error: never;
     }
+    export type UnmarkedInput = unmarked["input"];
+    export type UnmarkedInputParsed = unmarked["parsed"];
+    export type UnmarkedOutput = unmarked["output"];
+    export type UnmarkedError = unmarked["error"];
     export interface Pets {
       remove: {
         input: {};
@@ -150,6 +194,10 @@ test("operations have the types of their responses", async () => {
         error: never;
       };
     }
+    export type PetsRemoveInput = Pets["remove"]["input"];
+    export type PetsRemoveInputParsed = Pets["remove"]["parsed"];
+    export type PetsRemoveOutput = Pets["remove"]["output"];
+    export type PetsRemoveError = Pets["remove"]["error"];
     "
   `);
 });
@@ -257,12 +305,22 @@ test("interfaces have a member for each operation", async () => {
           parsed: Users["with-dash"]["input"];
         };
       }
+      export type UsersListInput = Users["list"]["input"];
+      export type UsersListInputParsed = Users["list"]["parsed"];
+      export type UsersGetInput = Users["get"]["input"];
+      export type UsersGetInputParsed = Users["get"]["parsed"];
+      export type UsersDeleteInput = Users["delete"]["input"];
+      export type UsersDeleteInputParsed = Users["delete"]["parsed"];
+      export type UsersWithDashInput = Users["with-dash"]["input"];
+      export type UsersWithDashInputParsed = Users["with-dash"]["parsed"];
       export interface ping {
         input: {
           value: User;
         };
         parsed: ping["input"];
       }
+      export type PingInput = ping["input"];
+      export type PingInputParsed = ping["parsed"];
     }
     "
   `);
@@ -325,4 +383,158 @@ test("a route that returns another status is an error", async () => {
   });
   const output = await project.tsc();
   expect(output.match(/error TS\d+/g)).toEqual(["error TS2322"]);
+});
+
+test("the types of operations have names of their own", async () => {
+  expect(
+    await renderFiles({
+      "main.tsp": `
+        import "@typespec/http"; import "./base.tsp";
+        using Http;
+        model ListPetsInput { mine: true; }
+        model GetInput { outer: true; }
+        op listPets(limit?: int32 = 20): void;
+        @route("/b") interface \`pet-groups\` extends Base { \`with-dash\`(): void; }
+        @route("/c") namespace Admin {
+          model User { input: GetInput; other: SaveInput; }
+          @route("/d") op get(): void;
+          @route("/e") @post op listPets(): void;
+        }
+        @route("/f") op save(): void;
+      `,
+      "base.tsp": `
+        model SaveInput { id: string; }
+        interface Base { @TypeSpec.Http.route("/x") delete(): void; }
+      `,
+    }),
+  ).toMatchInlineSnapshot(`
+    "export interface ListPetsInput {
+      mine: true;
+    }
+    export interface GetInput {
+      outer: true;
+    }
+    export interface listPets {
+      input: {
+        limit?: number;
+      };
+      parsed: listPets["input"] & {
+        limit: number;
+      };
+      output: { status: 204; body: undefined };
+      error: never;
+    }
+    export type ListPetsInputParsed = listPets["parsed"];
+    export type ListPetsOutput = listPets["output"];
+    export type ListPetsError = listPets["error"];
+    export interface pet_groups {
+      delete: {
+        input: {};
+        parsed: pet_groups["delete"]["input"];
+        output: { status: 204; body: undefined };
+        error: never;
+      };
+      "with-dash": {
+        input: {};
+        parsed: pet_groups["with-dash"]["input"];
+        output: { status: 204; body: undefined };
+        error: never;
+      };
+    }
+    export type PetGroupsDeleteInput = pet_groups["delete"]["input"];
+    export type PetGroupsDeleteInputParsed = pet_groups["delete"]["parsed"];
+    export type PetGroupsDeleteOutput = pet_groups["delete"]["output"];
+    export type PetGroupsDeleteError = pet_groups["delete"]["error"];
+    export type PetGroupsWithDashInput = pet_groups["with-dash"]["input"];
+    export type PetGroupsWithDashInputParsed = pet_groups["with-dash"]["parsed"];
+    export type PetGroupsWithDashOutput = pet_groups["with-dash"]["output"];
+    export type PetGroupsWithDashError = pet_groups["with-dash"]["error"];
+    export namespace Admin {
+      export interface User {
+        input: GetInput$1;
+        other: SaveInput$1;
+      }
+      export interface get {
+        input: {};
+        parsed: get["input"];
+        output: { status: 204; body: undefined };
+        error: never;
+      }
+      export type GetInput = get["input"];
+      export type GetInputParsed = get["parsed"];
+      export type GetOutput = get["output"];
+      export type GetError = get["error"];
+      export interface listPets {
+        input: {};
+        parsed: listPets["input"];
+        output: { status: 204; body: undefined };
+        error: never;
+      }
+      export type ListPetsInput = listPets["input"];
+      export type ListPetsInputParsed = listPets["parsed"];
+      export type ListPetsOutput = listPets["output"];
+      export type ListPetsError = listPets["error"];
+    }
+    export interface save {
+      input: {};
+      parsed: save["input"];
+      output: { status: 204; body: undefined };
+      error: never;
+    }
+    export type SaveInput = save["input"];
+    export type SaveInputParsed = save["parsed"];
+    export type SaveOutput = save["output"];
+    export type SaveError = save["error"];
+    type GetInput$1 = GetInput;
+    import type { SaveInput as SaveInput$1 } from "./base.tsp";
+    "
+  `);
+});
+
+test("names of the types of operations can be imported", async () => {
+  const project = createFixture({
+    "src/main.tsp": `
+      import "@typespec/http";
+      using Http;
+      @error model Failure { code: int32; }
+      interface Pets { @post create(@query limit?: int32 = 20): string | Failure; }
+    `,
+    "src/index.ts": `
+      import type {
+        PetsCreateError, PetsCreateInput, PetsCreateOutput, PetsCreateInputParsed,
+      } from "./main.tsp";
+      export const input: PetsCreateInput = {};
+      export const limit = (parsed: PetsCreateInputParsed): number => parsed.limit;
+      export const body = (output: PetsCreateOutput): string => output.body;
+      export const code = (error: PetsCreateError): number => error.body.code;
+      export const wrong: PetsCreateInputParsed = {};
+    `,
+  });
+  const output = await project.tsc();
+  expect(output.match(/error TS\d+/g)).toEqual(["error TS2322"]);
+});
+
+test("editors follow the names of the types of operations", async () => {
+  const files = {
+    "src/main.tsp": editorFiles["src/main.tsp"],
+    "src/index.ts": `
+      import type { PetsListInput, PetsListInputParsed } from "./main.tsp";
+      export const sent = (input: PetsListInput) => input.limit;
+      export const parsed = (value: PetsListInputParsed) => value.limit;
+    `,
+  };
+  const server = await LanguageServer.start(createFixture(files).dir);
+  for (const file of Object.keys(files)) server.open(file);
+  expect(await server.definition("src/index.ts", "input: |PetsListInput")).toEqual([
+    "src/main.tsp:3: list",
+  ]);
+  expect(await server.hover("src/index.ts", "input: |PetsListInput")).toContain("limit?: number");
+  const renamed = Object.fromEntries(
+    Object.entries(files).map(([name, text]) => [name, text.replaceAll("limit", "count")]),
+  );
+  expect(await server.rename("src/index.ts", "value.|limit", "count")).toEqual(renamed);
+  // Renaming the generated name must not change the operation that it comes from.
+  const other = await server.rename("src/index.ts", "input: |PetsListInput", "Other");
+  expect(other).not.toHaveProperty(["src/main.tsp"]);
+  expect(await server.rename("src/main.tsp", "|list(", "other")).toEqual({});
 });

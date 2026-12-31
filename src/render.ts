@@ -43,6 +43,7 @@ import {
   declarationPath,
   fileItems,
   ModuleNames,
+  pascalCase,
   propertyKey,
   tsName,
   type DeclarationNode,
@@ -81,6 +82,14 @@ interface Span {
 
 /** Marks a part of generated type text that has an origin. Cannot occur in the text itself. */
 const MARK = { start: "\u0001", separator: "\u0002", end: "\u0003" };
+
+/** An exported alias for one member of the type of an operation, such as its input. */
+interface OperationAlias {
+  name: string;
+  text: string;
+  /** The name of the operation, or of the interface when the operation is from another file. */
+  id: IdentifierNode;
+}
 
 /** The parts of a model that end up in one object type. */
 interface ObjectShape {
@@ -145,6 +154,7 @@ class Renderer {
   readonly #recursive = new Map<Type, string>();
   /** Names of the aliases for exported types that a nested namespace hides. */
   readonly #hidden = new Map<Type, string>();
+  readonly #operationAliases = new Map<OperationsNode, OperationAlias[]>();
   /** Origins of the text between marks, by their number. */
   readonly #origins: Span[] = [];
   /** Where imported names and module specifiers are written in `@tsType`. */
@@ -171,6 +181,8 @@ class Renderer {
       return kind !== "Operation" && kind !== "Interface" && kind !== "Namespace";
     });
     this.#names = new ModuleNames(this.#items);
+    // Before anything is written, because these names can hide others.
+    this.#declareOperationAliases(this.#items, []);
     this.builder = new MappedCodeBuilder(this.#source, { positionEncoding: encoding });
   }
 
@@ -247,6 +259,37 @@ class Renderer {
     this.#importOrigins.set(key, origins);
   }
 
+  #declareOperationAliases(items: Item[], scope: string[]): void {
+    for (const item of items) {
+      if ("items" in item) {
+        this.#declareOperationAliases(item.items, [...scope, tsName(item.node.id.sv)]);
+      } else if (isOperations(item)) {
+        const type = this.#program.checker.getTypeForNode(item) as Operation | Interface;
+        const aliases = this.#operationsOf(type).flatMap((operation) => {
+          const own = type.kind === "Interface" && this.#fileOf(operation) === this.#file;
+          const id = (own && operation.node?.id) || item.id;
+          const names = type.kind === "Interface" ? [item.id.sv, operation.name] : [item.id.sv];
+          const members = ["input", "parsed"];
+          if (httpOperation(this.#program, operation)) members.push("output", "error");
+          return members.map((member) => ({
+            // On its own, "parsed" does not say what was parsed.
+            name: pascalCase(...names, ...(member === "parsed" ? ["input", member] : [member])),
+            text: `${operationPath(item, type, operation)}["${member}"]`,
+            id,
+          }));
+        });
+        // A type that is declared in the `.tsp` file keeps its name.
+        const declared = aliases.filter(({ name }) => this.#names.declare(name, scope));
+        this.#operationAliases.set(item, declared);
+      }
+    }
+  }
+
+  #operationsOf(type: Operation | Interface): Operation[] {
+    if (type.kind === "Operation") return [type];
+    return [...type.operations.values()].filter((operation) => !isTemplateDeclaration(operation));
+  }
+
   #writeItems(items: Item[], scope: string[]): void {
     const indent = "  ".repeat(scope.length);
     for (const item of items) {
@@ -256,10 +299,7 @@ class Renderer {
         this.builder.append(" {\n");
         this.#writeItems(item.items, [...scope, tsName(item.node.id.sv)]);
         this.builder.append(`${indent}}\n`);
-      } else if (
-        item.kind === SyntaxKind.OperationStatement ||
-        item.kind === SyntaxKind.InterfaceStatement
-      ) {
+      } else if (isOperations(item)) {
         this.#writeOperations(item, scope, indent);
       } else if (item.kind === SyntaxKind.AliasStatement) {
         this.#writeAlias(item, scope, indent);
@@ -302,10 +342,9 @@ class Renderer {
     this.#writeObjectHead(node, indent);
     this.builder.append(" {\n");
     if (type.kind === "Operation") {
-      this.#writeOperationBody(type, tsName(node.id.sv), scope, `${indent}  `);
+      this.#writeOperationBody(type, operationPath(node, type, type), scope, `${indent}  `);
     } else {
-      for (const operation of type.operations.values()) {
-        if (isTemplateDeclaration(operation)) continue;
+      for (const operation of this.#operationsOf(type)) {
         this.#writeDoc(operation, `${indent}  `);
         this.builder.append(`${indent}  `);
         const key = propertyKey(operation.name);
@@ -316,12 +355,17 @@ class Renderer {
           this.builder.append(key);
         }
         this.builder.append(": {\n");
-        const path = `${tsName(node.id.sv)}[${JSON.stringify(operation.name)}]`;
+        const path = operationPath(node, type, operation);
         this.#writeOperationBody(operation, path, scope, `${indent}    `);
         this.builder.append(`${indent}  };\n`);
       }
     }
     this.#writeObjectEnd(indent);
+    for (const { name, text, id } of this.#operationAliases.get(node) ?? []) {
+      this.builder.append(`${indent}export type `);
+      this.#writeName(id, name, SpanMapFeature.Definition);
+      this.builder.append(` = ${text};\n`);
+    }
   }
 
   /** Writes the members of the type of `operation`, which is available as `path`. */
@@ -873,6 +917,23 @@ function isDeclaration(kind: SyntaxKind): boolean {
     kind === SyntaxKind.EnumStatement ||
     kind === SyntaxKind.UnionStatement
   );
+}
+
+function isOperations(item: Item): item is OperationsNode {
+  return (
+    !("items" in item) &&
+    (item.kind === SyntaxKind.OperationStatement || item.kind === SyntaxKind.InterfaceStatement)
+  );
+}
+
+/** How to write the type of `operation`, which `node` declares on its own or as a member. */
+function operationPath(
+  node: OperationsNode,
+  type: Operation | Interface,
+  operation: Operation,
+): string {
+  const name = tsName(node.id.sv);
+  return type.kind === "Operation" ? name : `${name}[${JSON.stringify(operation.name)}]`;
 }
 
 function isBuiltIn(scalar: Scalar): boolean {

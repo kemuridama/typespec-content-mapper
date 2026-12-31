@@ -98,6 +98,12 @@ export function tsName(name: string): string {
   return IDENTIFIER.test(replaced) ? replaced : `_${replaced}`;
 }
 
+/** Joins names in PascalCase: `GroupsDeleteInput` for `Groups`, `delete` and `input`. */
+export function pascalCase(...names: string[]): string {
+  const words = names.flatMap((name) => name.split(/[^\p{ID_Continue}$]+/u));
+  return tsName(words.map((word) => word.replace(/^./u, (first) => first.toUpperCase())).join(""));
+}
+
 export function propertyKey(name: string): string {
   return IDENTIFIER.test(name) ? name : JSON.stringify(name);
 }
@@ -129,6 +135,15 @@ export class ModuleNames {
       this.#used.add(name);
       if ("items" in item) this.#declare(item.items, [...path, name]);
     }
+  }
+
+  /** Adds an export to the namespace `path`. Returns `false` when that already has the name. */
+  declare(name: string, path: string[]): boolean {
+    const scope = this.#scopes.get(path.join("."))!;
+    if (scope.has(name)) return false;
+    scope.add(name);
+    this.#used.add(name);
+    return true;
   }
 
   /** Reserves a name that is not used anywhere in the module. */
