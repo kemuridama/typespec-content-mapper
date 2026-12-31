@@ -40,6 +40,7 @@ test("makes properties readonly", async () => {
     export interface create {
       method: "post";
       path: "/a";
+      pathname: "/a";
       input: {
         readonly limit?: number;
         readonly pets: Pet[];
@@ -52,6 +53,7 @@ test("makes properties readonly", async () => {
     }
     export type CreateMethod = create["method"];
     export type CreatePath = create["path"];
+    export type CreatePathname = create["pathname"];
     export type CreateInput = create["input"];
     export type CreateParsedInput = create["parsedInput"];
     export type CreateOutput = create["output"];
@@ -88,6 +90,7 @@ test("makes arrays readonly", async () => {
     export interface create {
       method: "post";
       path: "/a";
+      pathname: "/a";
       input: {
         limit?: number;
         pets: readonly Pet[];
@@ -100,6 +103,7 @@ test("makes arrays readonly", async () => {
     }
     export type CreateMethod = create["method"];
     export type CreatePath = create["path"];
+    export type CreatePathname = create["pathname"];
     export type CreateInput = create["input"];
     export type CreateParsedInput = create["parsedInput"];
     export type CreateOutput = create["output"];

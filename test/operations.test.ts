@@ -33,6 +33,7 @@ test("operations have the type of their input", async () => {
     export interface updatePet {
       method: "put";
       path: "/a/{id}";
+      pathname: \`/a/\${PetId}\`;
       input: {
         /** Which one. */
         id: PetId;
@@ -49,6 +50,7 @@ test("operations have the type of their input", async () => {
     }
     export type UpdatePetMethod = updatePet["method"];
     export type UpdatePetPath = updatePet["path"];
+    export type UpdatePetPathname = updatePet["pathname"];
     export type UpdatePetInput = updatePet["input"];
     export type UpdatePetParsedInput = updatePet["parsedInput"];
     export type UpdatePetOutput = updatePet["output"];
@@ -56,6 +58,7 @@ test("operations have the type of their input", async () => {
     export interface whole {
       method: "post";
       path: "/b/{id}";
+      pathname: \`/b/\${PetId}\`;
       input: {
         id: PetId;
         pet: Pet;
@@ -66,6 +69,7 @@ test("operations have the type of their input", async () => {
     }
     export type WholeMethod = whole["method"];
     export type WholePath = whole["path"];
+    export type WholePathname = whole["pathname"];
     export type WholeInput = whole["input"];
     export type WholeParsedInput = whole["parsedInput"];
     export type WholeOutput = whole["output"];
@@ -73,6 +77,7 @@ test("operations have the type of their input", async () => {
     export interface uploadFile {
       method: "put";
       path: "/c";
+      pathname: "/c";
       input: {
         file: Blob;
       };
@@ -82,6 +87,7 @@ test("operations have the type of their input", async () => {
     }
     export type UploadFileMethod = uploadFile["method"];
     export type UploadFilePath = uploadFile["path"];
+    export type UploadFilePathname = uploadFile["pathname"];
     export type UploadFileInput = uploadFile["input"];
     export type UploadFileParsedInput = uploadFile["parsedInput"];
     export type UploadFileOutput = uploadFile["output"];
@@ -89,6 +95,7 @@ test("operations have the type of their input", async () => {
     export interface delete_ {
       method: "get";
       path: "/d";
+      pathname: "/d";
       input: {};
       parsedInput: delete_["input"];
       output: { status: 204; body: undefined };
@@ -96,6 +103,7 @@ test("operations have the type of their input", async () => {
     }
     export type DeleteMethod = delete_["method"];
     export type DeletePath = delete_["path"];
+    export type DeletePathname = delete_["pathname"];
     export type DeleteInput = delete_["input"];
     export type DeleteParsedInput = delete_["parsedInput"];
     export type DeleteOutput = delete_["output"];
@@ -142,6 +150,7 @@ test("operations have the types of their responses", async () => {
     export interface create {
       method: "post";
       path: "/a";
+      pathname: "/a";
       input: {};
       parsedInput: create["input"];
       output: { status: 201; body: Pet; headers: { etag: string } };
@@ -149,6 +158,7 @@ test("operations have the types of their responses", async () => {
     }
     export type CreateMethod = create["method"];
     export type CreatePath = create["path"];
+    export type CreatePathname = create["pathname"];
     export type CreateInput = create["input"];
     export type CreateParsedInput = create["parsedInput"];
     export type CreateOutput = create["output"];
@@ -156,6 +166,7 @@ test("operations have the types of their responses", async () => {
     export interface either {
       method: "get";
       path: "/b";
+      pathname: "/b";
       input: {};
       parsedInput: either["input"];
       output: { status: 200; body: Pet } | { status: 202; body: Pet } | { status: 204; body: undefined };
@@ -163,6 +174,7 @@ test("operations have the types of their responses", async () => {
     }
     export type EitherMethod = either["method"];
     export type EitherPath = either["path"];
+    export type EitherPathname = either["pathname"];
     export type EitherInput = either["input"];
     export type EitherParsedInput = either["parsedInput"];
     export type EitherOutput = either["output"];
@@ -170,6 +182,7 @@ test("operations have the types of their responses", async () => {
     export interface wrapped {
       method: "get";
       path: "/c";
+      pathname: "/c";
       input: {};
       parsedInput: wrapped["input"];
       output: { status: 200; body: Pet };
@@ -177,6 +190,7 @@ test("operations have the types of their responses", async () => {
     }
     export type WrappedMethod = wrapped["method"];
     export type WrappedPath = wrapped["path"];
+    export type WrappedPathname = wrapped["pathname"];
     export type WrappedInput = wrapped["input"];
     export type WrappedParsedInput = wrapped["parsedInput"];
     export type WrappedOutput = wrapped["output"];
@@ -184,6 +198,7 @@ test("operations have the types of their responses", async () => {
     export interface ranged {
       method: "get";
       path: "/d";
+      pathname: "/d";
       input: {};
       parsedInput: ranged["input"];
       output: { status: number; body: { note: string } };
@@ -191,6 +206,7 @@ test("operations have the types of their responses", async () => {
     }
     export type RangedMethod = ranged["method"];
     export type RangedPath = ranged["path"];
+    export type RangedPathname = ranged["pathname"];
     export type RangedInput = ranged["input"];
     export type RangedParsedInput = ranged["parsedInput"];
     export type RangedOutput = ranged["output"];
@@ -198,6 +214,7 @@ test("operations have the types of their responses", async () => {
     export interface list {
       method: "get";
       path: "/e";
+      pathname: "/e";
       input: {};
       parsedInput: list["input"];
       output: { status: 200; body: Pet[] };
@@ -205,6 +222,7 @@ test("operations have the types of their responses", async () => {
     }
     export type ListMethod = list["method"];
     export type ListPath = list["path"];
+    export type ListPathname = list["pathname"];
     export type ListInput = list["input"];
     export type ListParsedInput = list["parsedInput"];
     export type ListOutput = list["output"];
@@ -212,6 +230,7 @@ test("operations have the types of their responses", async () => {
     export interface download {
       method: "get";
       path: "/f";
+      pathname: "/f";
       input: {};
       parsedInput: download["input"];
       output: { status: 200; body: Blob };
@@ -219,6 +238,7 @@ test("operations have the types of their responses", async () => {
     }
     export type DownloadMethod = download["method"];
     export type DownloadPath = download["path"];
+    export type DownloadPathname = download["pathname"];
     export type DownloadInput = download["input"];
     export type DownloadParsedInput = download["parsedInput"];
     export type DownloadOutput = download["output"];
@@ -226,6 +246,7 @@ test("operations have the types of their responses", async () => {
     export interface unmarked {
       method: "get";
       path: "/g";
+      pathname: "/g";
       input: {};
       parsedInput: unmarked["input"];
       output: { status: 400; body: { reason: string } };
@@ -233,6 +254,7 @@ test("operations have the types of their responses", async () => {
     }
     export type UnmarkedMethod = unmarked["method"];
     export type UnmarkedPath = unmarked["path"];
+    export type UnmarkedPathname = unmarked["pathname"];
     export type UnmarkedInput = unmarked["input"];
     export type UnmarkedParsedInput = unmarked["parsedInput"];
     export type UnmarkedOutput = unmarked["output"];
@@ -241,6 +263,7 @@ test("operations have the types of their responses", async () => {
       remove: {
         method: "get";
         path: "/h";
+        pathname: "/h";
         input: {};
         parsedInput: Pets["remove"]["input"];
         output: { status: 204; body: undefined };
@@ -249,6 +272,7 @@ test("operations have the types of their responses", async () => {
     }
     export type PetsRemoveMethod = Pets["remove"]["method"];
     export type PetsRemovePath = Pets["remove"]["path"];
+    export type PetsRemovePathname = Pets["remove"]["pathname"];
     export type PetsRemoveInput = Pets["remove"]["input"];
     export type PetsRemoveParsedInput = Pets["remove"]["parsedInput"];
     export type PetsRemoveOutput = Pets["remove"]["output"];
@@ -500,6 +524,7 @@ test("the types of operations have names of their own", async () => {
     export interface listPets {
       method: "post";
       path: "/";
+      pathname: "/";
       input: {
         limit?: number;
       };
@@ -511,6 +536,7 @@ test("the types of operations have names of their own", async () => {
     }
     export type ListPetsMethod = listPets["method"];
     export type ListPetsPath = listPets["path"];
+    export type ListPetsPathname = listPets["pathname"];
     export type ListPetsParsedInput = listPets["parsedInput"];
     export type ListPetsOutput = listPets["output"];
     export type ListPetsError = listPets["error"];
@@ -518,6 +544,7 @@ test("the types of operations have names of their own", async () => {
       delete: {
         method: "get";
         path: "/b/x";
+        pathname: "/b/x";
         input: {};
         parsedInput: pet_groups["delete"]["input"];
         output: { status: 204; body: undefined };
@@ -526,6 +553,7 @@ test("the types of operations have names of their own", async () => {
       "with-dash": {
         method: "get";
         path: "/b";
+        pathname: "/b";
         input: {};
         parsedInput: pet_groups["with-dash"]["input"];
         output: { status: 204; body: undefined };
@@ -534,12 +562,14 @@ test("the types of operations have names of their own", async () => {
     }
     export type PetGroupsDeleteMethod = pet_groups["delete"]["method"];
     export type PetGroupsDeletePath = pet_groups["delete"]["path"];
+    export type PetGroupsDeletePathname = pet_groups["delete"]["pathname"];
     export type PetGroupsDeleteInput = pet_groups["delete"]["input"];
     export type PetGroupsDeleteParsedInput = pet_groups["delete"]["parsedInput"];
     export type PetGroupsDeleteOutput = pet_groups["delete"]["output"];
     export type PetGroupsDeleteError = pet_groups["delete"]["error"];
     export type PetGroupsWithDashMethod = pet_groups["with-dash"]["method"];
     export type PetGroupsWithDashPath = pet_groups["with-dash"]["path"];
+    export type PetGroupsWithDashPathname = pet_groups["with-dash"]["pathname"];
     export type PetGroupsWithDashInput = pet_groups["with-dash"]["input"];
     export type PetGroupsWithDashParsedInput = pet_groups["with-dash"]["parsedInput"];
     export type PetGroupsWithDashOutput = pet_groups["with-dash"]["output"];
@@ -552,6 +582,7 @@ test("the types of operations have names of their own", async () => {
       export interface get {
         method: "get";
         path: "/c/d";
+        pathname: "/c/d";
         input: {};
         parsedInput: get["input"];
         output: { status: 204; body: undefined };
@@ -559,6 +590,7 @@ test("the types of operations have names of their own", async () => {
       }
       export type GetMethod = get["method"];
       export type GetPath = get["path"];
+      export type GetPathname = get["pathname"];
       export type GetInput = get["input"];
       export type GetParsedInput = get["parsedInput"];
       export type GetOutput = get["output"];
@@ -566,6 +598,7 @@ test("the types of operations have names of their own", async () => {
       export interface listPets {
         method: "post";
         path: "/c/e";
+        pathname: "/c/e";
         input: {};
         parsedInput: listPets["input"];
         output: { status: 204; body: undefined };
@@ -573,6 +606,7 @@ test("the types of operations have names of their own", async () => {
       }
       export type ListPetsMethod = listPets["method"];
       export type ListPetsPath = listPets["path"];
+      export type ListPetsPathname = listPets["pathname"];
       export type ListPetsInput = listPets["input"];
       export type ListPetsParsedInput = listPets["parsedInput"];
       export type ListPetsOutput = listPets["output"];
@@ -581,6 +615,7 @@ test("the types of operations have names of their own", async () => {
     export interface save {
       method: "get";
       path: "/f";
+      pathname: "/f";
       input: {};
       parsedInput: save["input"];
       output: { status: 204; body: undefined };
@@ -588,6 +623,7 @@ test("the types of operations have names of their own", async () => {
     }
     export type SaveMethod = save["method"];
     export type SavePath = save["path"];
+    export type SavePathname = save["pathname"];
     export type SaveInput = save["input"];
     export type SaveParsedInput = save["parsedInput"];
     export type SaveOutput = save["output"];
@@ -716,11 +752,11 @@ test("the parameters of a path can start with a colon", async () => {
   expect(await project.tsc("-b")).toBe("");
   project.write({ "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp", pathStyle: ":id" }) });
   expect(await project.tsc()).toMatch(
-    /^tsconfig\.json\(1,\d+\): error tsp5: 'pathStyle' must be 'braces' or 'colon' or 'template'\./,
+    /^tsconfig\.json\(1,\d+\): error tsp5: 'pathStyle' must be 'braces' or 'colon'\./,
   );
 });
 
-test("the path can be a template literal type with the types of its parameters", async () => {
+test("the pathname has the types of the parameters", async () => {
   const project = createFixture({
     "src/brand.ts": `
       export type PetId = string & { readonly __brand: "PetId" };
@@ -731,22 +767,24 @@ test("the path can be a template literal type with the types of its parameters",
       import type * as Api from "./main.tsp";
       type Same<A, B> = [A, B] extends [B, A] ? true : false;
       export const same: [
-        Same<Api.PlainPath, "/plain">,
-        Same<Api.TextPath, \`/text/\${string}/raw\`>,
-        Same<Api.NumberPath, \`/number/\${number}\`>,
-        Same<Api.RenamedPath, \`/renamed/\${number}\`>,
-        Same<Api.ChoicePath, "/choice/json/a" | "/choice/json/b" | "/choice/xml/a" | "/choice/xml/b">,
-        Same<Api.BrandedPath, \`/branded/\${PetId}/cat\` | \`/branded/\${PetId}/dog\`>,
-        Same<Api.MappedPath, \`/mapped/\${string}/\${string}\`>,
-        Same<Api.OptionalPath, "/optional" | \`/optional/\${number}\`>,
-        Same<Api.ListPath, \`/list/\${string}\`>,
-        Same<Api.StylesPath, \`/styles/x.\${number};b=\${boolean};\${string}\`>,
-        Same<Api.EscapedPath, \`/\\\`$\${string}\`>,
-      ] = [true, true, true, true, true, true, true, true, true, true, true];
+        Same<Api.PlainPathname, "/plain">,
+        Same<Api.TextPath, "/text/{id}/raw">,
+        Same<Api.TextPathname, \`/text/\${string}/raw\`>,
+        Same<Api.NumberPathname, \`/number/\${number}\`>,
+        Same<Api.RenamedPathname, \`/renamed/\${number}\`>,
+        Same<Api.ChoicePathname, "/choice/json/a" | "/choice/json/b" | "/choice/xml/a" | "/choice/xml/b">,
+        Same<Api.BrandedPathname, \`/branded/\${PetId}/cat\` | \`/branded/\${PetId}/dog\`>,
+        Same<Api.MappedPathname, \`/mapped/\${string}/\${string}\`>,
+        Same<Api.OptionalPathname, "/optional" | \`/optional/\${number}\`>,
+        Same<Api.OptionalBrandPathname, "/optional-brand" | \`/optional-brand/\${PetId}\`>,
+        Same<Api.ListPathname, \`/list/\${string}\`>,
+        Same<Api.StylesPathname, \`/styles/x.\${number};b=\${boolean};\${string}\`>,
+        Same<Api.EscapedPathname, \`/\\\`$\${string}\`>,
+      ] = [true, true, true, true, true, true, true, true, true, true, true, true, true];
       declare const petId: PetId;
-      export const paths: [Api.NumberPath, Api.BrandedPath] = ["/number/1", \`/branded/\${petId}/cat\`];
-      export const wrong: Api.NumberPath = "/number/one";
-      export const unbranded: Api.BrandedPath = "/branded/1/cat";
+      export const paths: [Api.NumberPathname, Api.BrandedPathname] = ["/number/1", \`/branded/\${petId}/cat\`];
+      export const wrong: Api.NumberPathname = "/number/one";
+      export const unbranded: Api.BrandedPathname = "/branded/1/cat";
     `,
     "src/main.tsp": `
       import "@typespec/http"; import "typespec-content-mapper";
@@ -765,6 +803,7 @@ test("the path can be a template literal type with the types of its parameters",
       ): void;
       @route("/mapped") op mapped(@path day: Day, @path @tsType("Date") at: utcDateTime): void;
       @route("/optional") op optional(@path id?: int32): void;
+      @route("/optional-brand") op optionalBrand(@path id?: PetId): void;
       @route("/list") op list(@path ids: int32[]): void;
       @route("/styles/x{.a}{;b}{;c*}") op styles(
         @path a: int32,
@@ -773,13 +812,25 @@ test("the path can be a template literal type with the types of its parameters",
       ): void;
       @route("/\`\\\${+id}") op escaped(@path id: string): void;
     `,
-    "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp", pathStyle: "template" }),
+    "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp" }),
   });
   const output = await project.tsc();
   expect(output.match(/error .*/g)).toEqual([
     expect.stringContaining(`'"/number/one"' is not assignable to type '\`/number/\${number}\`'`),
     expect.stringContaining(`'"/branded/1/cat"' is not assignable`),
   ]);
+});
+
+test("a wrong type of a path parameter is reported once", async () => {
+  const project = createFixture({
+    "src/index.ts": `import type { read } from "./main.tsp"; export type Read = read;`,
+    "src/main.tsp": `
+      import "@typespec/http"; import "typespec-content-mapper"; using TypeScript;
+      op read(@TypeSpec.Http.path @tsType("Missing") id: string): void;
+    `,
+  });
+  const output = await project.tsc();
+  expect(output.match(/error .*/g)).toEqual(["error TS2304: Cannot find name 'Missing'."]);
 });
 
 test("the entry point exports all operations together", async () => {

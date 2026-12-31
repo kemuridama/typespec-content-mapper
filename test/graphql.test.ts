@@ -167,6 +167,7 @@ test("GraphQL operations have no route in programs that also use HTTP", async ()
     export interface ping {
       method: "get";
       path: "/ping";
+      pathname: "/ping";
       input: {};
       parsedInput: ping["input"];
       output: { status: 200; body: string };

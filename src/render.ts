@@ -146,11 +146,8 @@ interface View {
 export const DECLARATION_KINDS = ["interface", "type"] as const;
 export type DeclarationKind = (typeof DECLARATION_KINDS)[number];
 
-/**
- * How the parameters in the path of an operation are written: `{id}`, `:id`, or as their type in a
- * template literal type.
- */
-export const PATH_STYLES = ["braces", "colon", "template"] as const;
+/** How the parameters in the path of an operation are written: `{id}` or `:id`. */
+export const PATH_STYLES = ["braces", "colon"] as const;
 export type PathStyle = (typeof PATH_STYLES)[number];
 
 export interface RenderOptions {
@@ -334,7 +331,7 @@ class Renderer {
     if (this.#templateHelper) {
       // Generic, because TypeScript turns the whole template into `string` with the conditional inside.
       this.builder.append(
-        `type ${this.#templateHelper}<T> = T extends string | number | boolean ? T : string;\n`,
+        `type ${this.#templateHelper}<T> = T extends string | number | boolean ? T : T extends undefined ? never : string;\n`,
       );
     }
     if (this.#checks.length > 0) {
@@ -605,8 +602,13 @@ class Renderer {
     if (body?.bodyKind === "file" && body.property) this.#fileBodies.add(body.property);
 
     if (http) {
+      const route =
+        this.#pathStyle === "colon" ? http.path.replaceAll(/\{([^{}]+)\}/g, ":$1") : http.path;
       this.builder.append(`${indent}method: ${JSON.stringify(http.verb)};\n`);
-      this.#seenWith(input, () => this.#write(`${indent}path: ${this.#route(http, scope)};\n`));
+      this.builder.append(`${indent}path: ${JSON.stringify(route)};\n`);
+      this.#seenWith(input, () =>
+        this.#write(`${indent}pathname: ${this.#pathname(http, path, scope)};\n`),
+      );
     }
     if (kind) this.builder.append(`${indent}kind: ${JSON.stringify(kind)};\n`);
     this.#seenWith(input, () => this.#writeInput(parameters, path, scope, indent));
@@ -616,16 +618,10 @@ class Renderer {
     });
   }
 
-  #route(http: HttpOperation, scope: string[]): string {
-    if (this.#pathStyle === "template") return this.#pathTemplate(http, scope);
-    const { path } = http;
-    return JSON.stringify(
-      this.#pathStyle === "colon" ? path.replaceAll(/\{([^{}]+)\}/g, ":$1") : path,
-    );
-  }
-
-  /** The paths that `uriTemplate` expands to, without its query. */
-  #pathTemplate({ parameters, path, uriTemplate }: HttpOperation, scope: string[]): string {
+  /** The paths that requests can have, with the types of the parameters and without a query. */
+  #pathname(http: HttpOperation, owner: string, scope: string[]): string {
+    const { operation, parameters, path, uriTemplate } = http;
+    const inputs = operation.parameters.properties;
     let hasParameters = false;
     const parts = [...uriTemplate.matchAll(URI_TEMPLATE)].map(
       ([literal, operator, name, modifier]) => {
@@ -636,7 +632,10 @@ class Renderer {
           (p) => p.type === "path" && p.name === name,
         )?.param;
         // With a modifier it is not the value itself, but its start or the items of a list.
-        const value = property && !modifier ? this.#templateValue(property, scope) : "string";
+        const input =
+          property && inputs.get(property.name) === property ? `${owner}["input"]` : undefined;
+        const value =
+          property && !modifier ? this.#templateValue(property, input, scope) : "string";
         // Reserved expansion only changes how the value is encoded.
         let prefix = operator === "+" ? "" : operator!;
         // Exploding repeats the name for each item of a list.
@@ -650,11 +649,16 @@ class Renderer {
   }
 
   /** The type of `property` in a template literal type, or `string` when it cannot be in one. */
-  #templateValue(property: ModelProperty, scope: string[]): string {
-    const text = this.#propertyText(property, scope);
-    if (!getTsType(this.#program, property) && this.#isTemplateValue(property.type)) return text;
+  #templateValue(property: ModelProperty, input: string | undefined, scope: string[]): string {
+    if (!getTsType(this.#program, property) && this.#isTemplateValue(property.type)) {
+      return this.#propertyText(property, scope);
+    }
     // Only TypeScript knows what a type of `@tsType` is.
     this.#templateHelper ??= this.#names.unique("PathValue");
+    // Based on the input when possible, so that TypeScript reports a wrong `@tsType` only once.
+    const text = input
+      ? `${input}[${JSON.stringify(this.#propertyName(property))}]`
+      : this.#propertyText(property, scope);
     return `${this.#templateHelper}<${text}>`;
   }
 

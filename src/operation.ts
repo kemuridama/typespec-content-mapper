@@ -40,6 +40,6 @@ export const protocolOf = (program: Program, operation: Operation): Protocol => 
 
 /** The members of the type of an operation, in the order they are written. */
 export const operationMembers = ({ http, kind }: Protocol): string[] => {
-  if (http) return ["method", "path", "input", "parsedInput", "output", "error"];
+  if (http) return ["method", "path", "pathname", "input", "parsedInput", "output", "error"];
   return [...(kind ? ["kind"] : []), "input", "parsedInput", "output"];
 };
