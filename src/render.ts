@@ -116,6 +116,9 @@ interface OperationAlias {
   deprecated: string | undefined;
 }
 
+/** The literal parts of a URI template, and its expressions as an operator, a name and a modifier. */
+const URI_TEMPLATE = /\{([+#./;?&]?)([^{}:*]+)([:*][^{}]*)?\}|[^{}]+/g;
+
 /** The parts of a model that end up in one object type. */
 interface ObjectShape {
   properties: ModelProperty[];
@@ -143,8 +146,11 @@ interface View {
 export const DECLARATION_KINDS = ["interface", "type"] as const;
 export type DeclarationKind = (typeof DECLARATION_KINDS)[number];
 
-/** How the parameters in the path of an operation are written: `{id}` or `:id`. */
-export const PATH_STYLES = ["braces", "colon"] as const;
+/**
+ * How the parameters in the path of an operation are written: `{id}`, `:id`, or as their type in a
+ * template literal type.
+ */
+export const PATH_STYLES = ["braces", "colon", "template"] as const;
 export type PathStyle = (typeof PATH_STYLES)[number];
 
 export interface RenderOptions {
@@ -215,6 +221,8 @@ class Renderer {
   readonly #checks: string[] = [];
   /** Name of the helper type that `#checkOverrides` uses, once it is needed. */
   #inherited: string | undefined;
+  /** Name of the helper type that `#templateValue` uses, once it is needed. */
+  #templateHelper: string | undefined;
   /** Parameters that are a whole request body with the contents of a file. */
   readonly #fileBodies = new Set<ModelProperty>();
   /** How to write the global classes that are used, by their name. */
@@ -322,6 +330,12 @@ class Renderer {
     }
     if (this.#inherited) {
       this.builder.append(`type ${this.#inherited}<T, K> = { [P in keyof T & K]: T[P] };\n`);
+    }
+    if (this.#templateHelper) {
+      // Generic, because TypeScript turns the whole template into `string` with the conditional inside.
+      this.builder.append(
+        `type ${this.#templateHelper}<T> = T extends string | number | boolean ? T : string;\n`,
+      );
     }
     if (this.#checks.length > 0) {
       const subset = this.#names.unique("Subset");
@@ -591,10 +605,8 @@ class Renderer {
     if (body?.bodyKind === "file" && body.property) this.#fileBodies.add(body.property);
 
     if (http) {
-      const route =
-        this.#pathStyle === "colon" ? http.path.replaceAll(/\{([^{}]+)\}/g, ":$1") : http.path;
       this.builder.append(`${indent}method: ${JSON.stringify(http.verb)};\n`);
-      this.builder.append(`${indent}path: ${JSON.stringify(route)};\n`);
+      this.#seenWith(input, () => this.#write(`${indent}path: ${this.#route(http, scope)};\n`));
     }
     if (kind) this.builder.append(`${indent}kind: ${JSON.stringify(kind)};\n`);
     this.#seenWith(input, () => this.#writeInput(parameters, path, scope, indent));
@@ -602,6 +614,57 @@ class Renderer {
       if (http) this.#writeResponses(http, scope, indent);
       else this.#write(`${indent}output: ${this.#result(operation, scope)};\n`);
     });
+  }
+
+  #route(http: HttpOperation, scope: string[]): string {
+    if (this.#pathStyle === "template") return this.#pathTemplate(http, scope);
+    const { path } = http;
+    return JSON.stringify(
+      this.#pathStyle === "colon" ? path.replaceAll(/\{([^{}]+)\}/g, ":$1") : path,
+    );
+  }
+
+  /** The paths that `uriTemplate` expands to, without its query. */
+  #pathTemplate({ parameters, path, uriTemplate }: HttpOperation, scope: string[]): string {
+    let hasParameters = false;
+    const parts = [...uriTemplate.matchAll(URI_TEMPLATE)].map(
+      ([literal, operator, name, modifier]) => {
+        if (name === undefined) return escapeTemplate(literal);
+        if (operator === "?" || operator === "&") return "";
+        hasParameters = true;
+        const property = parameters.parameters.find(
+          (p) => p.type === "path" && p.name === name,
+        )?.param;
+        // With a modifier it is not the value itself, but its start or the items of a list.
+        const value = property && !modifier ? this.#templateValue(property, scope) : "string";
+        // Reserved expansion only changes how the value is encoded.
+        let prefix = operator === "+" ? "" : operator!;
+        // Exploding repeats the name for each item of a list.
+        if (operator === ";" && modifier !== "*") prefix += `${escapeTemplate(name)}=`;
+        const text = `${prefix}\${${value}}`;
+        // An optional parameter takes its prefix with it.
+        return property?.optional ? `\${"" | \`${text}\`}` : text;
+      },
+    );
+    return hasParameters ? `\`${parts.join("")}\`` : JSON.stringify(path);
+  }
+
+  /** The type of `property` in a template literal type, or `string` when it cannot be in one. */
+  #templateValue(property: ModelProperty, scope: string[]): string {
+    const text = this.#propertyText(property, scope);
+    if (!getTsType(this.#program, property) && this.#isTemplateValue(property.type)) return text;
+    // Only TypeScript knows what a type of `@tsType` is.
+    this.#templateHelper ??= this.#names.unique("PathValue");
+    return `${this.#templateHelper}<${text}>`;
+  }
+
+  #isTemplateValue(type: Type): boolean {
+    if (getTsType(this.#program, type)) return false;
+    if (type.kind === "Union") {
+      return [...type.variants.values()].every((variant) => this.#isTemplateValue(variant.type));
+    }
+    if (type.kind === "Scalar") return !this.#mappedScalar(type) && isBuiltIn(closestBuiltIn(type));
+    return ["Boolean", "Enum", "EnumMember", "Number", "String"].includes(type.kind);
   }
 
   /** What `operation` returns, when that is not the body of a response. */
@@ -1321,6 +1384,8 @@ const hasProperty = (model: Model, name: string): boolean => {
   }
   return false;
 };
+
+const escapeTemplate = (text: string): string => text.replaceAll(/[`\\]|\$(?=\{)/g, "\\$&");
 
 const arrayOf = (element: string): string =>
   /^[\p{ID_Continue}$.]+(\[\])*$/u.test(unmarked(element)) ? `${element}[]` : `(${element})[]`;

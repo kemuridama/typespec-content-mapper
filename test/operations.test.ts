@@ -716,8 +716,70 @@ test("the parameters of a path can start with a colon", async () => {
   expect(await project.tsc("-b")).toBe("");
   project.write({ "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp", pathStyle: ":id" }) });
   expect(await project.tsc()).toMatch(
-    /^tsconfig\.json\(1,\d+\): error tsp5: 'pathStyle' must be 'braces' or 'colon'\./,
+    /^tsconfig\.json\(1,\d+\): error tsp5: 'pathStyle' must be 'braces' or 'colon' or 'template'\./,
   );
+});
+
+test("the path can be a template literal type with the types of its parameters", async () => {
+  const project = createFixture({
+    "src/brand.ts": `
+      export type PetId = string & { readonly __brand: "PetId" };
+      export type Kind = "cat" | "dog";
+    `,
+    "src/index.ts": `
+      import type { PetId } from "./brand.ts";
+      import type * as Api from "./main.tsp";
+      type Same<A, B> = [A, B] extends [B, A] ? true : false;
+      export const same: [
+        Same<Api.PlainPath, "/plain">,
+        Same<Api.TextPath, \`/text/\${string}/raw\`>,
+        Same<Api.NumberPath, \`/number/\${number}\`>,
+        Same<Api.RenamedPath, \`/renamed/\${number}\`>,
+        Same<Api.ChoicePath, "/choice/json/a" | "/choice/json/b" | "/choice/xml/a" | "/choice/xml/b">,
+        Same<Api.BrandedPath, \`/branded/\${PetId}/cat\` | \`/branded/\${PetId}/dog\`>,
+        Same<Api.MappedPath, \`/mapped/\${string}/\${string}\`>,
+        Same<Api.OptionalPath, "/optional" | \`/optional/\${number}\`>,
+        Same<Api.ListPath, \`/list/\${string}\`>,
+        Same<Api.StylesPath, \`/styles/x.\${number};b=\${boolean};\${string}\`>,
+        Same<Api.EscapedPath, \`/\\\`$\${string}\`>,
+      ] = [true, true, true, true, true, true, true, true, true, true, true];
+      declare const petId: PetId;
+      export const paths: [Api.NumberPath, Api.BrandedPath] = ["/number/1", \`/branded/\${petId}/cat\`];
+      export const wrong: Api.NumberPath = "/number/one";
+      export const unbranded: Api.BrandedPath = "/branded/1/cat";
+    `,
+    "src/main.tsp": `
+      import "@typespec/http"; import "typespec-content-mapper";
+      using Http; using TypeScript;
+      enum Format { json, xml }
+      @tsType("PetId", "./brand.ts") scalar PetId extends string;
+      @tsType("Date") scalar Day extends plainDate;
+      @route("/plain") op plain(@query q?: string): void;
+      @route("/text/{+id}/raw") op text(@path id: string, @query q?: string): void;
+      @route("/number/{id}") op number(@path id: int32): void;
+      @route("/renamed/{pet-id}") op renamed(@path("pet-id") petId: int64): void;
+      @route("/choice") op choice(@path format: Format, @path side: "a" | "b"): void;
+      @route("/branded") op branded(
+        @path id: PetId,
+        @path @tsType("Kind", "./brand.ts") kind: string,
+      ): void;
+      @route("/mapped") op mapped(@path day: Day, @path @tsType("Date") at: utcDateTime): void;
+      @route("/optional") op optional(@path id?: int32): void;
+      @route("/list") op list(@path ids: int32[]): void;
+      @route("/styles/x{.a}{;b}{;c*}") op styles(
+        @path a: int32,
+        @path b: boolean,
+        @path c: string[],
+      ): void;
+      @route("/\`\\\${+id}") op escaped(@path id: string): void;
+    `,
+    "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp", pathStyle: "template" }),
+  });
+  const output = await project.tsc();
+  expect(output.match(/error .*/g)).toEqual([
+    expect.stringContaining(`'"/number/one"' is not assignable to type '\`/number/\${number}\`'`),
+    expect.stringContaining(`'"/branded/1/cat"' is not assignable`),
+  ]);
 });
 
 test("the entry point exports all operations together", async () => {
