@@ -154,6 +154,53 @@ test("operations have the types of their responses", async () => {
   `);
 });
 
+test("responses keep null", async () => {
+  const text = await renderText(`
+    import "@typespec/http";
+    using Http;
+    model Pet { name: string; }
+    @error model Failure { code: int32; }
+    union MaybePet { Pet, null }
+    @route("/a") op one(): Pet | null;
+    @route("/b") op named(): MaybePet | Failure;
+    @route("/c") op several(): Pet | string | null;
+    @route("/d") op explicit(): { @body pet: Pet | null } | null;
+    @route("/e") op created(): { @statusCode _: 201; @body pet: Pet } | null;
+    @route("/f") op file(): File | null;
+    @route("/g") op only(): null;
+    @route("/h") op list(): (Pet | null)[];
+  `);
+  expect(text.match(/(?<=interface )[a-z]\w*|(?<=output: ).*|(?<=error: ).*/g))
+    .toMatchInlineSnapshot(`
+    [
+      "one",
+      "{ status: 200; body: Pet | null };",
+      "never;",
+      "named",
+      "{ status: 200; body: Pet | null };",
+      "{ status: number; body: Failure };",
+      "several",
+      "{ status: 200; body: Pet | string | null };",
+      "never;",
+      "explicit",
+      "{ status: 200; body: Pet | null };",
+      "never;",
+      "created",
+      "{ status: 201; body: Pet } | { status: 200; body: null };",
+      "never;",
+      "file",
+      "{ status: 200; body: Blob | null };",
+      "never;",
+      "only",
+      "{ status: 200; body: null };",
+      "never;",
+      "list",
+      "{ status: 200; body: (Pet | null)[] };",
+      "never;",
+    ]
+  `);
+});
+
 test("interfaces have a member for each operation", async () => {
   expect(
     await renderFiles({
