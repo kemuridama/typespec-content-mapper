@@ -1,6 +1,5 @@
 import type { Enum, Model, Scalar, Union } from "@typespec/compiler";
 import {
-  SyntaxKind,
   type AliasStatementNode,
   type EnumStatementNode,
   type InterfaceStatementNode,
@@ -9,6 +8,7 @@ import {
   type Node,
   type OperationStatementNode,
   type ScalarStatementNode,
+  SyntaxKind,
   type TypeSpecScriptNode,
   type UnionStatementNode,
 } from "./ast.ts";
@@ -37,14 +37,12 @@ export type Item = DeclarationNode | OperationsNode | AliasStatementNode | Names
  * Exported declarations of a file in source order. A file-level `namespace X;` adds no nesting.
  * An `alias` can also stand for something that is not a type, which `isTypeAlias` tells apart.
  */
-export function fileItems(
+export const fileItems = (
   script: TypeSpecScriptNode,
   isTypeAlias: (node: AliasStatementNode) => boolean,
-): Item[] {
-  return script.statements.flatMap((node) => nodeItems(node, isTypeAlias));
-}
+): Item[] => script.statements.flatMap((node) => nodeItems(node, isTypeAlias));
 
-function nodeItems(node: Node, isTypeAlias: (node: AliasStatementNode) => boolean): Item[] {
+const nodeItems = (node: Node, isTypeAlias: (node: AliasStatementNode) => boolean): Item[] => {
   switch (node.kind) {
     case SyntaxKind.ModelStatement:
     case SyntaxKind.UnionStatement:
@@ -61,21 +59,21 @@ function nodeItems(node: Node, isTypeAlias: (node: AliasStatementNode) => boolea
       if (node.statements === undefined) return [];
       const children = [node.statements].flat() as Node[];
       const items = children.flatMap((child) => nodeItems(child, isTypeAlias));
-      return items.length > 0 ? [{ node, items }] : [];
+      return items.length > 0 ? [{ items, node }] : [];
     }
     default:
       return [];
   }
-}
+};
 
 /** Where a declaration lives inside its generated module, such as `["Admin", "User"]`. */
-export function declarationPath(node: DeclarationNode): string[] {
+export const declarationPath = (node: DeclarationNode): string[] => {
   const path = [tsName(node.id.sv)];
   for (let parent: Node | undefined = node.parent; parent; parent = parent.parent) {
     if (parent.kind === SyntaxKind.NamespaceStatement) path.unshift(tsName(parent.id.sv));
   }
   return path;
-}
+};
 
 const IDENTIFIER = /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u;
 
@@ -91,22 +89,21 @@ const RESERVED = new Set(
 );
 
 /** The TypeScript name for a TypeSpec name, which can be any text when quoted with backticks. */
-export function tsName(name: string): string {
+export const tsName = (name: string): string => {
   if (RESERVED.has(name)) return `${name}_`;
   if (IDENTIFIER.test(name)) return name;
   const replaced = name.replace(/[^\p{ID_Continue}$]/gu, "_");
   return IDENTIFIER.test(replaced) ? replaced : `_${replaced}`;
-}
+};
 
 /** Joins names in PascalCase: `GroupsDeleteInput` for `Groups`, `delete` and `input`. */
-export function pascalCase(...names: string[]): string {
+export const pascalCase = (...names: string[]): string => {
   const words = names.flatMap((name) => name.split(/[^\p{ID_Continue}$]+/u));
   return tsName(words.map((word) => word.replace(/^./u, (first) => first.toUpperCase())).join(""));
-}
+};
 
-export function propertyKey(name: string): string {
-  return IDENTIFIER.test(name) ? name : JSON.stringify(name);
-}
+export const propertyKey = (name: string): string =>
+  IDENTIFIER.test(name) ? name : JSON.stringify(name);
 
 export interface ImportedName {
   name: string;
@@ -160,7 +157,7 @@ export class ModuleNames {
     this.imports.set(specifier, names);
     let imported = names.find((existing) => existing.name === name);
     if (!imported) {
-      imported = { name, local: this.unique(tsName(name)) };
+      imported = { local: this.unique(tsName(name)), name };
       names.push(imported);
     }
     return imported;

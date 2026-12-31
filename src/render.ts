@@ -1,10 +1,14 @@
 import {
+  type DiagnosticTarget,
+  type EncodeData,
+  type Enum,
   getDirectoryPath,
   getDiscriminatedUnion,
   getDoc,
   getEncode,
   getRelativePathFromDirectory,
   getSourceLocation,
+  type Interface,
   isErrorModel,
   isNeverType,
   isNullType,
@@ -12,17 +16,13 @@ import {
   isStdNamespace,
   isTemplateDeclaration,
   isTemplateDeclarationOrInstance,
-  normalizePath,
-  resolveEncodedEnumMemberValue,
-  resolveEncodedName,
-  type DiagnosticTarget,
-  type EncodeData,
-  type Enum,
-  type Interface,
   type Model,
   type ModelProperty,
+  normalizePath,
   type Operation,
   type Program,
+  resolveEncodedEnumMemberValue,
+  resolveEncodedName,
   type Scalar,
   type Type,
   type Union,
@@ -30,27 +30,27 @@ import {
 import type { HttpOperation, HttpPayloadBody } from "@typespec/http";
 import {
   MappedCodeBuilder,
-  SpanMapFeature,
-  stringIndexToPosition,
   type PositionEncoding,
+  SpanMapFeature,
   type SpanMapFeatures,
+  stringIndexToPosition,
 } from "ts-content-mapper";
-import { SyntaxKind, type AliasStatementNode, type IdentifierNode, type Node } from "./ast.ts";
+import { type AliasStatementNode, type IdentifierNode, type Node, SyntaxKind } from "./ast.ts";
 import { getTsType, type TsType } from "./decorators.ts";
 import { importedName, tokenizeExpression } from "./expression.ts";
 import { httpOperation, httpPartType, isContentType, isHttpFile } from "./http.ts";
 import {
+  type DeclarationNode,
   declarationPath,
   fileItems,
+  type ImportedName,
+  type Item,
   ModuleNames,
+  type NamedType,
+  type OperationsNode,
   pascalCase,
   propertyKey,
   tsName,
-  type DeclarationNode,
-  type ImportedName,
-  type Item,
-  type NamedType,
-  type OperationsNode,
 } from "./names.ts";
 
 const JSON_MIME_TYPE = "application/json";
@@ -81,7 +81,7 @@ interface Span {
 }
 
 /** Marks a part of generated type text that has an origin. Cannot occur in the text itself. */
-const MARK = { start: "\u0001", separator: "\u0002", end: "\u0003" };
+const MARK = { end: "\u0003", separator: "\u0002", start: "\u0001" };
 
 /** An exported alias for one member of the type of an operation, such as its input. */
 interface OperationAlias {
@@ -120,12 +120,12 @@ export interface RenderedFile {
 }
 
 /** Renders the types declared in `file` as a TypeScript module. */
-export function render(
+export const render = (
   program: Program,
   file: string,
   encoding: PositionEncoding,
   options: RenderOptions = {},
-): RenderedFile {
+): RenderedFile => {
   const renderer = new Renderer(program, file, encoding, options);
   renderer.render();
   const text = renderer.builder.originalText;
@@ -133,7 +133,7 @@ export function render(
     builder: renderer.builder,
     position: (index) => stringIndexToPosition(text, index, encoding),
   };
-}
+};
 
 class Renderer {
   readonly builder: MappedCodeBuilder;
@@ -272,9 +272,9 @@ class Renderer {
           const members = ["input", "parsedInput"];
           if (httpOperation(this.#program, operation)) members.push("output", "error");
           return members.map((member) => ({
+            id,
             name: pascalCase(...names, member),
             text: `${operationPath(item, type, operation)}["${member}"]`,
-            id,
           }));
         });
         // A type that is declared in the `.tsp` file keeps its name.
@@ -405,14 +405,14 @@ class Renderer {
       for (const { body } of contents) {
         const isError = [type, body?.type].some((t) => t && isErrorModel(this.#program, t));
         const text = body ? this.#responseBody(body, scope) : "undefined";
-        (isError ? error : output).push({ status, body: text });
+        (isError ? error : output).push({ body: text, status });
         if (!isError && status === 200 && body && this.#isNullable(body.type)) missesNull = false;
       }
     }
     if (missesNull) {
       const success = output.find(({ status, body }) => status === 200 && body !== "undefined");
       if (success) success.body = unionOf([success.body, "null"]);
-      else output.push({ status: 200, body: "null" });
+      else output.push({ body: "null", status: 200 });
     }
     const readonly = this.#propertyModifier;
     const text = (all: typeof output) =>
@@ -625,7 +625,7 @@ class Renderer {
   #tsType({ type, from, typeTarget, fromTarget }: TsType): string {
     const origin = this.#stringOrigin(typeTarget, type);
     const originOf = (index: number, length: number): Span | undefined =>
-      origin?.exact ? { pos: origin.pos + index, end: origin.pos + index + length } : origin;
+      origin?.exact ? { end: origin.pos + index + length, pos: origin.pos + index } : origin;
     const tokens = tokenizeExpression(type);
     const first = from === undefined ? undefined : importedName(type);
     let local = first?.text;
@@ -655,7 +655,7 @@ class Renderer {
   #spanOf(target: DiagnosticTarget): Span | undefined {
     const location = getSourceLocation(target);
     if (!location || normalizePath(location.file.path) !== this.#file) return undefined;
-    return { pos: location.pos, end: location.end };
+    return { end: location.end, pos: location.pos };
   }
 
   /** Like `#spanOf`, but narrowed to `text` when the string literal contains it as is. */
@@ -665,7 +665,7 @@ class Renderer {
     const offset = this.#source.slice(span.pos, span.end).indexOf(text);
     if (offset < 0) return { ...span, exact: false };
     const pos = span.pos + offset;
-    return { pos, end: pos + text.length, exact: true };
+    return { end: pos + text.length, exact: true, pos };
   }
 
   /**
@@ -678,12 +678,12 @@ class Renderer {
     const actual = `\`\${${this.#tsType(tsType)}}\``;
     const expected = [...literals].map(([value, node]) => {
       const text = JSON.stringify(value);
-      return { text, marked: this.#mark(text, node && this.#spanOf(node)) };
+      return { marked: this.#mark(text, node && this.#spanOf(node)), text };
     });
     for (const { marked } of expected) this.#checks.push(`${marked}, ${actual}`);
     const { id } = type.node as DeclarationNode;
     // Not nested in the marks of the expression, which would put the error there.
-    const all = this.#mark(unmarked(actual), { pos: id.pos, end: id.end });
+    const all = this.#mark(unmarked(actual), { end: id.end, pos: id.pos });
     this.#checks.push(`${all}, ${unionOf(expected.map(({ text }) => text))}`);
   }
 
@@ -909,73 +909,61 @@ class Renderer {
   }
 }
 
-function isDeclaration(kind: SyntaxKind): boolean {
-  return (
-    kind === SyntaxKind.ModelStatement ||
-    kind === SyntaxKind.ScalarStatement ||
-    kind === SyntaxKind.EnumStatement ||
-    kind === SyntaxKind.UnionStatement
-  );
-}
+const isDeclaration = (kind: SyntaxKind): boolean =>
+  kind === SyntaxKind.ModelStatement ||
+  kind === SyntaxKind.ScalarStatement ||
+  kind === SyntaxKind.EnumStatement ||
+  kind === SyntaxKind.UnionStatement;
 
-function isOperations(item: Item): item is OperationsNode {
-  return (
-    !("items" in item) &&
-    (item.kind === SyntaxKind.OperationStatement || item.kind === SyntaxKind.InterfaceStatement)
-  );
-}
+const isOperations = (item: Item): item is OperationsNode =>
+  !("items" in item) &&
+  (item.kind === SyntaxKind.OperationStatement || item.kind === SyntaxKind.InterfaceStatement);
 
 /** How to write the type of `operation`, which `node` declares on its own or as a member. */
-function operationPath(
+const operationPath = (
   node: OperationsNode,
   type: Operation | Interface,
   operation: Operation,
-): string {
+): string => {
   const name = tsName(node.id.sv);
   return type.kind === "Operation" ? name : `${name}[${JSON.stringify(operation.name)}]`;
-}
+};
 
-function isBuiltIn(scalar: Scalar): boolean {
-  return scalar.namespace !== undefined && isStdNamespace(scalar.namespace);
-}
+const isBuiltIn = (scalar: Scalar): boolean =>
+  scalar.namespace !== undefined && isStdNamespace(scalar.namespace);
 
-function indexerOf(model: Model): Model["indexer"] {
+const indexerOf = (model: Model): Model["indexer"] => {
   for (let current: Model | undefined = model; current; current = current.baseModel) {
     if (current.indexer) return current.indexer;
   }
   return undefined;
-}
+};
 
 /** The element type when `model` is an array. */
-function elementType(model: Model): Type | undefined {
+const elementType = (model: Model): Type | undefined => {
   const indexer = indexerOf(model);
   return indexer?.key.name === "integer" ? indexer.value : undefined;
-}
+};
 
 /** The value type when `model` accepts additional properties. */
-function additionalType(model: Model): Type | undefined {
+const additionalType = (model: Model): Type | undefined => {
   const indexer = indexerOf(model);
   return indexer?.key.name === "string" ? indexer.value : undefined;
-}
+};
 
-function hasProperty(model: Model, name: string): boolean {
+const hasProperty = (model: Model, name: string): boolean => {
   for (let current: Model | undefined = model; current; current = current.baseModel) {
     if (current.properties.has(name)) return true;
   }
   return false;
-}
+};
 
-function arrayOf(element: string): string {
-  return /^[\p{ID_Continue}$.]+(\[\])*$/u.test(unmarked(element))
-    ? `${element}[]`
-    : `(${element})[]`;
-}
+const arrayOf = (element: string): string =>
+  /^[\p{ID_Continue}$.]+(\[\])*$/u.test(unmarked(element)) ? `${element}[]` : `(${element})[]`;
 
-function unionOf(members: string[]): string {
-  return members.length > 0 ? [...new Set(members)].join(" | ") : "never";
-}
+const unionOf = (members: string[]): string =>
+  members.length > 0 ? [...new Set(members)].join(" | ") : "never";
 
 /** Type text without the marks and the origins they refer to. */
-function unmarked(text: string): string {
-  return text.replaceAll(new RegExp(`${MARK.start}\\d+${MARK.separator}|${MARK.end}`, "g"), "");
-}
+const unmarked = (text: string): string =>
+  text.replaceAll(new RegExp(`${MARK.start}\\d+${MARK.separator}|${MARK.end}`, "g"), "");

@@ -98,20 +98,6 @@ test("makes arrays readonly", async () => {
 
 test.for(["interface", "type"])("TypeScript rejects changes with %s", async (declarationKind) => {
   const project = createFixture({
-    "tsconfig.json": tsconfig(
-      {
-        entrypoint: "src/main.tsp",
-        declarationKind,
-        readonlyProperties: true,
-        readonlyArrays: true,
-      },
-      { declaration: true, noUnusedLocals: true },
-    ),
-    "src/main.tsp": `
-      model Pet { name: string; tags: string[]; pair: [string, int32]; }
-      model Dog extends Pet { name: "Rex"; tags: ("a" | "b")[]; }
-      model Open extends Pet { ...Record<string>; }
-    `,
     "src/index.ts": `
       import type { Dog, Open } from "./main.tsp";
       export const dog: Dog = { name: "Rex", tags: ["a"], pair: ["", 1] };
@@ -120,6 +106,20 @@ test.for(["interface", "type"])("TypeScript rejects changes with %s", async (dec
       dog.tags.push("b");
       dog.pair[0] = "";
     `,
+    "src/main.tsp": `
+      model Pet { name: string; tags: string[]; pair: [string, int32]; }
+      model Dog extends Pet { name: "Rex"; tags: ("a" | "b")[]; }
+      model Open extends Pet { ...Record<string>; }
+    `,
+    "tsconfig.json": tsconfig(
+      {
+        declarationKind,
+        entrypoint: "src/main.tsp",
+        readonlyArrays: true,
+        readonlyProperties: true,
+      },
+      { declaration: true, noUnusedLocals: true },
+    ),
   });
   const output = await project.tsc();
   expect(output.match(/error TS\d+/g)).toEqual(["error TS2540", "error TS2339", "error TS2540"]);
@@ -127,9 +127,9 @@ test.for(["interface", "type"])("TypeScript rejects changes with %s", async (dec
 
 test("reports a wrong value on tsconfig.json", async () => {
   const project = createFixture({
-    "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp", readonlyArrays: "yes" }),
-    "src/main.tsp": `model Pet { name: string; }`,
     "src/index.ts": `export {};`,
+    "src/main.tsp": `model Pet { name: string; }`,
+    "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp", readonlyArrays: "yes" }),
   });
   expect(await project.tsc()).toMatch(
     /^tsconfig\.json\(1,\d+\): error tsp5: 'readonlyArrays' must be true or false\./,

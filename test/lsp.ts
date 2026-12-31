@@ -42,10 +42,10 @@ export class LanguageServer {
     const server = new LanguageServer(dir);
     onTestFinished(() => void server.#child.kill());
     await server.#request("initialize", {
-      processId: null,
-      rootUri: pathToFileURL(dir).href,
       capabilities: { textDocument: { diagnostic: {}, rename: { prepareSupport: true } } },
       initializationOptions: { runExternalCode: true },
+      processId: null,
+      rootUri: pathToFileURL(dir).href,
     });
     server.#send({ method: "initialized", params: {} });
     return server;
@@ -55,7 +55,7 @@ export class LanguageServer {
     const text = readFileSync(join(this.#dir, file), "utf8");
     this.#texts.set(file, text);
     const languageId = file.endsWith(".tsp") ? "typespec" : "typescript";
-    const textDocument = { uri: this.#uri(file), languageId, version: 1, text };
+    const textDocument = { languageId, text, uri: this.#uri(file), version: 1 };
     this.#send({ method: "textDocument/didOpen", params: { textDocument } });
   }
 
@@ -65,7 +65,7 @@ export class LanguageServer {
     const textDocument = { uri: this.#uri(file), version: ++this.#version };
     this.#send({
       method: "textDocument/didChange",
-      params: { textDocument, contentChanges: [{ text }] },
+      params: { contentChanges: [{ text }], textDocument },
     });
   }
 
@@ -82,7 +82,7 @@ export class LanguageServer {
       [result ?? []].flat() as (Location & { targetUri?: string; targetSelectionRange?: Range })[]
     )
       .map(({ uri, range, targetUri, targetSelectionRange }) =>
-        this.#describe({ uri: targetUri ?? uri, range: targetSelectionRange ?? range }),
+        this.#describe({ range: targetSelectionRange ?? range, uri: targetUri ?? uri }),
       )
       .toSorted();
   }
@@ -138,7 +138,7 @@ export class LanguageServer {
     const lines = text.split("\n");
     const offset = ({ line, character }: Position) =>
       lines.slice(0, line).reduce((sum, { length }) => sum + length + 1, 0) + character;
-    return { start: offset(start), end: offset(end) };
+    return { end: offset(end), start: offset(start) };
   }
 
   #uri(file: string): string {
@@ -153,8 +153,8 @@ export class LanguageServer {
     const before = this.#text(file)
       .slice(0, index + caret)
       .split("\n");
-    const position = { line: before.length - 1, character: before.at(-1)!.length };
-    return { textDocument: { uri: this.#uri(file) }, position };
+    const position = { character: before.at(-1)!.length, line: before.length - 1 };
+    return { position, textDocument: { uri: this.#uri(file) } };
   }
 
   #send(message: object): void {

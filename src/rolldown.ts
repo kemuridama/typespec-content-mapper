@@ -13,12 +13,10 @@ export interface TypeSpecPlugin {
  * Generating those makes the bundler load the `.tsp` files as JavaScript too. They only have types,
  * so this replaces them with an empty module.
  */
-export function typespec(): TypeSpecPlugin {
-  return {
-    name: "typespec-content-mapper",
-    transform: {
-      filter: { id: /\.tsp$/ },
-      handler: () => ({ code: "export {};", moduleType: "js" }),
-    },
-  };
-}
+export const typespec = (): TypeSpecPlugin => ({
+  name: "typespec-content-mapper",
+  transform: {
+    filter: { id: /\.tsp$/ },
+    handler: () => ({ code: "export {};", moduleType: "js" }),
+  },
+});

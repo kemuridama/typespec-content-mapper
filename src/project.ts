@@ -1,17 +1,17 @@
+import { createHash } from "node:crypto";
+import { realpathSync, statSync } from "node:fs";
 import {
   compile,
+  type CompilerHost,
   createSourceFile,
   getDirectoryPath,
   getRelativePathFromDirectory,
   getSourceLocation,
   NodeHost,
   normalizePath,
-  resolvePath,
-  type CompilerHost,
   type Program,
+  resolvePath,
 } from "@typespec/compiler";
-import { createHash } from "node:crypto";
-import { realpathSync, statSync } from "node:fs";
 
 /** An error of the TypeSpec program, located in one of its files. */
 export interface SourceError {
@@ -82,10 +82,10 @@ export class Compilation {
       const location = getSourceLocation(diagnostic.target);
       if (!location) return [];
       return {
-        message: `${diagnostic.code}: ${diagnostic.message}`,
-        file: normalizePath(location.file.path),
-        pos: location.pos,
         end: location.end,
+        file: normalizePath(location.file.path),
+        message: `${diagnostic.code}: ${diagnostic.message}`,
+        pos: location.pos,
       };
     });
   }
@@ -97,7 +97,10 @@ export class Compilation {
  * Types are always resolved from the entry point rather than one file at a time, because the shape
  * of a model can depend on files that its own file does not import.
  */
-export async function compileProject(entrypoint: string, overlay?: Overlay): Promise<Compilation> {
+export const compileProject = async (
+  entrypoint: string,
+  overlay?: Overlay,
+): Promise<Compilation> => {
   const lookups = new Set<string>();
   const track = (path: string) => {
     if (path.endsWith(".tsp") && !path.includes("/node_modules/")) lookups.add(normalizePath(path));
@@ -117,13 +120,13 @@ export async function compileProject(entrypoint: string, overlay?: Overlay): Pro
     },
   };
   return new Compilation(await compile(host, entrypoint, { noEmit: true }), lookups);
-}
+};
 
 /** Resolves the `entrypoint` option, which defaults to `main.tsp` next to `tsconfig.json`. */
-export function resolveEntrypoint(
+export const resolveEntrypoint = (
   configFileName: string,
   option: unknown,
-): { path: string } | { error: string } {
+): { path: string } | { error: string } => {
   if (option !== undefined && typeof option !== "string") {
     return { error: "'entrypoint' must be a string." };
   }
@@ -140,12 +143,12 @@ export function resolveEntrypoint(
     };
   }
   return { path };
-}
+};
 
-function realpath(path: string): string {
+const realpath = (path: string): string => {
   try {
     return normalizePath(realpathSync(path));
   } catch {
     return path;
   }
-}
+};

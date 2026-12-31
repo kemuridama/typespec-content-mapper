@@ -8,24 +8,22 @@ export const Kind = { MEMBER: "member", ADMIN: "admin" } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
 `;
 
-function kindFiles(declaration: string) {
-  return {
-    "src/lib/kind.ts": kind,
-    "src/api/main.tsp": `import "typespec-content-mapper"; import "./user.tsp";`,
-    "src/api/user.tsp": `using TypeScript;\n${declaration}\nmodel User { kind: Kind; }`,
-    "tsconfig.json": tsconfig(
-      { entrypoint: "src/api/main.tsp" },
-      { declaration: true, noUnusedLocals: true },
-    ),
-    "src/index.ts": `
+const kindFiles = (declaration: string) => ({
+  "src/api/main.tsp": `import "typespec-content-mapper"; import "./user.tsp";`,
+  "src/api/user.tsp": `using TypeScript;\n${declaration}\nmodel User { kind: Kind; }`,
+  "src/index.ts": `
       import type { User, Kind as ApiKind } from "./api/user.tsp";
       import { Kind } from "./lib/kind.ts";
       export const user: User = { kind: Kind.ADMIN };
       export const kind: Kind = user.kind;
       export const apiKind: ApiKind = Kind.MEMBER;
     `,
-  };
-}
+  "src/lib/kind.ts": kind,
+  "tsconfig.json": tsconfig(
+    { entrypoint: "src/api/main.tsp" },
+    { declaration: true, noUnusedLocals: true },
+  ),
+});
 
 const enumKind = `@tsType("Kind", "../lib/kind.ts")\nenum Kind { MEMBER: "member", ADMIN: "admin" }`;
 const unionKind = `@tsType("Kind", "../lib/kind.ts")\nunion Kind { "member", "admin" }`;
@@ -64,6 +62,11 @@ test("does not check a union that is open to other values", async () => {
 
 test("maps enums to TypeScript enums and numeric constants", async () => {
   const project = createFixture({
+    "src/index.ts": `
+      import type { Item } from "./main.tsp";
+      import { Level, Native } from "./lib.ts";
+      export const item: Item = { native: Native.A, level: Level.HIGH };
+    `,
     "src/lib.ts": `
       export enum Native { A = "a", B = "b" }
       export const Level = { LOW: 1, HIGH: 2 } as const;
@@ -74,27 +77,12 @@ test("maps enums to TypeScript enums and numeric constants", async () => {
       @tsType("(typeof Level)[keyof typeof Level]", "./lib.ts") enum Level { LOW: 1, HIGH: 2 }
       model Item { native: Native; level: Level; }
     `,
-    "src/index.ts": `
-      import type { Item } from "./main.tsp";
-      import { Level, Native } from "./lib.ts";
-      export const item: Item = { native: Native.A, level: Level.HIGH };
-    `,
   });
   expect(await project.tsc()).toBe("");
 });
 
 test("maps scalars, models, properties and built-in types", async () => {
   const project = createFixture({
-    "src/lib/brand.ts": `
-      export type Brand<T, K extends string> = T & { readonly brand: K };
-      export interface GeoPoint { lat: number; lng: number }
-      export class Handler {}
-    `,
-    "src/main.tsp": `
-      import "typespec-content-mapper"; import "./api/common.tsp"; import "./api/deep/order.tsp";
-      @@TypeScript.tsType(TypeSpec.utcDateTime, "Date");
-      @@TypeScript.tsType(TypeSpec.int64, "bigint");
-    `,
     "src/api/common.tsp": `
       using TypeScript;
       namespace Shop;
@@ -129,14 +117,22 @@ test("maps scalars, models, properties and built-in types", async () => {
         return [id, rev, dates, lat, total, place.lat, place.name];
       };
     `,
+    "src/lib/brand.ts": `
+      export type Brand<T, K extends string> = T & { readonly brand: K };
+      export interface GeoPoint { lat: number; lng: number }
+      export class Handler {}
+    `,
+    "src/main.tsp": `
+      import "typespec-content-mapper"; import "./api/common.tsp"; import "./api/deep/order.tsp";
+      @@TypeScript.tsType(TypeSpec.utcDateTime, "Date");
+      @@TypeScript.tsType(TypeSpec.int64, "bigint");
+    `,
   });
   expect(await project.tsc()).toBe("");
 });
 
 test("scalars and aliases name the branded types of a template", async () => {
   const project = createFixture({
-    "src/lib/brand.ts": `export type Brand<T, K extends string> = T & { readonly brand: K };`,
-    "src/main.tsp": `import "./api/ids.tsp"; model Pet { id: PetId; owner: UserId; }`,
     "src/api/ids.tsp": `
       import "typespec-content-mapper";
       @TypeScript.tsType("Brand<string, '\${Name}'>", "../lib/brand.ts")
@@ -150,6 +146,8 @@ test("scalars and aliases name the branded types of a template", async () => {
       export const right = (pet: Pet): [PetId, UserId] => [pet.id, pet.owner];
       export const wrong = (pet: Pet): PetId => pet.owner;
     `,
+    "src/lib/brand.ts": `export type Brand<T, K extends string> = T & { readonly brand: K };`,
+    "src/main.tsp": `import "./api/ids.tsp"; model Pet { id: PetId; owner: UserId; }`,
   });
   const output = await project.tsc();
   expect(output.match(/error TS\d+/g)).toEqual(["error TS2322"]);

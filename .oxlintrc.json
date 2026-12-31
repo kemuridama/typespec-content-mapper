@@ -5,5 +5,22 @@
     "correctness": "error",
     "suspicious": "error"
   },
+  "rules": {
+    "arrow-body-style": "error",
+    "func-style": ["error", "expression"],
+    "prefer-arrow-callback": "error",
+    "sort-imports": ["error", { "ignoreCase": true, "ignoreDeclarationSort": true }],
+    "sort-keys": ["error", "asc", { "caseSensitive": false, "natural": true }],
+    "vitest/consistent-test-it": ["error", { "fn": "test" }],
+    "vitest/no-duplicate-hooks": "error",
+    "vitest/no-identical-title": "error",
+    "vitest/no-import-node-test": "error",
+    "vitest/no-test-return-statement": "error",
+    "vitest/prefer-hooks-in-order": "error",
+    "vitest/prefer-hooks-on-top": "error",
+    "vitest/prefer-to-be": "error",
+    "vitest/prefer-to-contain": "error",
+    "vitest/prefer-to-have-length": "error"
+  },
   "ignorePatterns": ["dist", "test/.tmp"]
 }

@@ -7,20 +7,20 @@ import { createFixture } from "./fixture.ts";
 
 test("tsdown bundles JavaScript together with declarations", async () => {
   const project = createFixture({
-    "src/main.tsp": `model Pet { name: string; }`,
     "src/index.ts": `
       import type { Pet } from "./main.tsp";
       export type { Pet };
       export const greet = (pet: Pet): string => pet.name;
     `,
+    "src/main.tsp": `model Pet { name: string; }`,
   });
   await build({
-    cwd: project.dir,
     config: false,
-    entry: "src/index.ts",
-    outDir: "out",
-    logLevel: "silent",
+    cwd: project.dir,
     dts: { tsgo: { runExternalCode: true } },
+    entry: "src/index.ts",
+    logLevel: "silent",
+    outDir: "out",
     plugins: [typespec()],
   });
   const read = (extension: string) => {
