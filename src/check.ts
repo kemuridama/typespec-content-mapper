@@ -8,6 +8,7 @@ import {
   normalizePath,
   type Program,
   resolvePath,
+  type Type,
 } from "@typespec/compiler";
 import type { API, ParsedCommandLine } from "typescript/async";
 import type { TsType } from "./decorators.ts";
@@ -18,10 +19,14 @@ export interface TsTypeProblem {
   code: number;
   message: string;
   target: DiagnosticTarget;
+  /** The TypeSpec type that has the decorator. */
+  type: Type;
 }
 
 /** A file that only exists in memory and has the type of one `@tsType`. */
 interface Probe {
+  /** The TypeSpec type that has the decorator. */
+  owner: Type;
   tsType: TsType;
   text: string;
   /** Where the module specifier starts in the first line. */
@@ -40,7 +45,7 @@ export const isCheckSkipped = (program: Program): boolean => skipKey in program.
 /** Asks TypeScript whether the types exist, with the options of the `tsconfig.json` of the program. */
 export const checkTsTypes = async (
   program: Program,
-  tsTypes: Iterable<TsType>,
+  tsTypes: ReadonlyMap<Type, TsType>,
 ): Promise<TsTypeProblem[]> => {
   const probes = createProbes(tsTypes);
   const start = projectDirectory(program);
@@ -63,10 +68,10 @@ export const checkTsTypes = async (
   }
 };
 
-const createProbes = (tsTypes: Iterable<TsType>): Map<string, Probe> => {
+const createProbes = (tsTypes: ReadonlyMap<Type, TsType>): Map<string, Probe> => {
   const probes = new Map<string, Probe>();
   const seen = new Set<string>();
-  for (const tsType of tsTypes) {
+  for (const [owner, tsType] of tsTypes) {
     const { from, type, typeTarget } = tsType;
     const location = getSourceLocation(typeTarget);
     const directory = getDirectoryPath(normalizePath(location.file.path));
@@ -83,6 +88,7 @@ const createProbes = (tsTypes: Iterable<TsType>): Map<string, Probe> => {
         : from;
     const line = name === undefined ? "" : `${start}${JSON.stringify(specifier)};`;
     probes.set(resolvePath(directory, `__tsType${probes.size}.ts`), {
+      owner,
       specifierStart: start.length,
       text: `${line}\nexport type Probe = ${type};\n`,
       tsType,
@@ -117,14 +123,14 @@ const runProbes = async (
   });
   const [program] = snapshot.operation.createdPrograms;
   const found = await Promise.all(
-    [...probes].map(async ([name, { specifierStart, tsType }]) => {
+    [...probes].map(async ([name, { owner, specifierStart, tsType }]) => {
       const syntactic = await program.getSyntacticDiagnostics(name);
       const diagnostics =
         syntactic.length > 0 ? syntactic : await program.getSemanticDiagnostics(name);
       return diagnostics.map(({ code, startPosition, text }): TsTypeProblem => {
         const isSpecifier = startPosition?.line === 0 && startPosition.character >= specifierStart;
         const target = (isSpecifier && tsType.fromTarget) || tsType.typeTarget;
-        return { code, message: text, target };
+        return { code, message: text, target, type: owner };
       });
     }),
   );

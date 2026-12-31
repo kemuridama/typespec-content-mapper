@@ -220,6 +220,8 @@ exist, at the decorator:
 src/api/user.tsp:5:9 - error typespec-content-mapper/unresolved-ts-type: '"../lib/kind.ts"' has no exported member named 'Kinds'. Did you mean 'Kind'? (TS2724)
 ```
 
+When the decorator is on a template, they also show the line that uses the template.
+
 They use the closest `tsconfig.json` above your entry point that has this package in `contentMappers`,
 or one that it references. Without such a file, only `tsc` checks the types. In an editor, a change to
 a TypeScript file shows up after the next change to a `.tsp` file.
@@ -280,6 +282,8 @@ export default defineConfig({
 
 ## Limitations
 
+- While a `.tsp` file has an error, `tsc` does not report the type errors of your other files, as with
+  a syntax error in a `.ts` file. More errors can show up once you fix it.
 - Unsaved changes to a `.tsp` file only affect the types of that file. Save it to update the files
   that depend on it.
 - Go to definition on a property that is spread from another file leads to the spread.
