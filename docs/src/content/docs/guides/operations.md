@@ -19,6 +19,7 @@ import type {
   GroupsDeleteInput,
   GroupsDeleteMethod,
   GroupsDeletePath,
+  GroupsDeletePathname,
   ListPetsInput,
   ListPetsOutput,
   ListPetsParsedInput,
@@ -29,6 +30,7 @@ type Received = ListPetsParsedInput; // { limit: number }
 type GroupId = GroupsDeleteInput["id"];
 type Method = GroupsDeleteMethod; // "delete"
 type Path = GroupsDeletePath; // "/groups/{id}"
+type Pathname = GroupsDeletePathname; // `/groups/${string}`
 type Result = ListPetsOutput; // { status: 200; body: Pet[] }
 ```
 
@@ -43,6 +45,7 @@ type with such a name, that type is kept and the member is the only way to get t
 - `method` is in lower case. `path` is the whole route with its parameters as in `{id}`, like the paths
   of OpenAPI. It has no query, and nothing of `@server`. Set the option [`pathStyle`](/reference/options/#pathstyle) to `"colon"` to get
   `:id` instead, like the routes of Hono and Express. The default is `"braces"`.
+- `pathname` is the path of actual requests, see [Pathnames](#pathnames).
 - `input` is what a client sends. It has all parameters together, whether they are in the path, the
   query, a header or the body. The `Content-Type` header is left out.
 - `parsedInput` is what a server has once it filled in the default values. This does not reach into nested models.
@@ -54,9 +57,41 @@ type with such a name, that type is kept and the member is the only way to get t
   with the names in lower case. The values have the type from TypeSpec, although a client receives strings.
 - Responses that are a stream also have `stream`, see [Streams](#streams).
 - A `null` in the return type, as in `Pet | null`, is a `body` with the status 200.
-- `method`, `path` and `error` only exist in programs that import `@typespec/http`. Without it, `output`
+- `method`, `path`, `pathname` and `error` only exist in programs that import `@typespec/http`. Without it, `output`
   is what the operation returns, as in `Pet[]`. See also [GraphQL](/guides/graphql/) and [gRPC](/guides/grpc/).
 - A `@body` that is a `File` of `@typespec/http` is a `Blob`.
+
+## Pathnames
+
+`pathname` is a template literal type with the types of the path parameters. Use it to check the paths
+that you pass to the likes of `fetch`:
+
+```typespec
+@route("/pets") interface Pets {
+  @get read(@path id: int32): Pet;
+}
+```
+
+```ts
+import type { PetsReadPathname } from "./api/main.tsp";
+
+const request = (pathname: PetsReadPathname) => fetch(`https://example.com${pathname}`);
+
+request("/pets/1");
+request("/pets/tama"); // error
+```
+
+| Parameter                                            | `pathname`                         |
+| ---------------------------------------------------- | ---------------------------------- |
+| `id: int32`                                          | `` `/pets/${number}` ``            |
+| `id: string`                                         | `` `/pets/${string}` ``            |
+| `format: "json" \| "xml"`, or an enum                | `"/pets/json" \| "/pets/xml"`      |
+| `id?: int32`                                         | `` "/pets" \| `/pets/${number}` `` |
+| `id: PetId`, a [branded type](/guides/custom-types/) | `` `/pets/${PetId}` ``             |
+| an array, or a type such as `Date` of `@tsType`      | `` `/pets/${string}` ``            |
+
+`${string}` also accepts a `/`, so `"/pets/1/toys"` is a valid `` `/pets/${string}` ``. The values of
+enums and literals are written as they are, without percent-encoding.
 
 ## Visibility
 
