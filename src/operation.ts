@@ -9,6 +9,7 @@ import {
   responseVisibility,
   type Visibility,
 } from "./http.ts";
+import { methodKind } from "./protobuf.ts";
 
 /** What the protocol of an operation says about it. */
 export interface Protocol {
@@ -24,6 +25,8 @@ export interface Protocol {
 
 export const protocolOf = (program: Program, operation: Operation): Protocol => {
   // Every operation has a route in programs that use HTTP, so what a decorator says comes first.
+  const method = methodKind(operation);
+  if (method) return { kind: method };
   const kind = graphqlKind(operation);
   if (kind) {
     // `@typespec/graphql` depends on `@typespec/http`, but not every package manager enforces that.
