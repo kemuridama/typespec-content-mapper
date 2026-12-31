@@ -45,6 +45,7 @@ import {
 } from "ts-content-mapper";
 import { type AliasStatementNode, type IdentifierNode, type Node, SyntaxKind } from "./ast.ts";
 import { getTsType, type TsType } from "./decorators.ts";
+import { type InheritanceUnion, inheritanceUnion } from "./discriminator.ts";
 import { importedName, tokenizeExpression } from "./expression.ts";
 import { httpPartType, isContentType, isHttpFile, isVisible, type Visibility } from "./http.ts";
 import {
@@ -412,6 +413,8 @@ class Renderer {
         for (const name of this.#visibilities.variantsOf(type).values()) {
           this.#names.declare(name, scope);
         }
+        const union = inheritanceUnion(this.#program, type)?.name;
+        if (union) this.#names.declare(union, scope);
       }
     }
   }
@@ -499,6 +502,37 @@ class Renderer {
       const text = this.#seenWith(visibility, () => this.#variant(type, scope));
       this.#write(` = ${text};\n`);
     }
+    const union = inheritanceUnion(this.#program, type);
+    if (union?.name) {
+      this.#writeDoc(type, indent);
+      this.builder.append(`${indent}export type `);
+      this.#writeName(node.id, union.name, SpanMapFeature.Definition);
+      this.#write(` = ${this.#inheritanceUnion(union, scope)};\n`);
+    }
+  }
+
+  /** The members of `union`, each of which can be extended by a union of its own. */
+  #inheritanceUnion({ members }: InheritanceUnion, scope: string[]): string {
+    return unionOf(
+      members.map((member) => {
+        const nested = inheritanceUnion(this.#program, member);
+        if (!nested) return this.#text(member, scope);
+        return (
+          this.#inheritanceUnionName(member, nested, scope) ?? this.#inheritanceUnion(nested, scope)
+        );
+      }),
+    );
+  }
+
+  /** How to write the name of `union`, which is the one of `model`, if it can be referred to. */
+  #inheritanceUnionName(
+    model: Model,
+    { name }: InheritanceUnion,
+    scope: string[],
+  ): string | undefined {
+    if (name === undefined || !this.#isExported(model)) return undefined;
+    const path = [...declarationPath(model.node as DeclarationNode).slice(0, -1), name];
+    return this.#pathText(path, this.#fileOf(model)!, scope);
   }
 
   /**

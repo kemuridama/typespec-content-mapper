@@ -1,4 +1,4 @@
-import type { Enum, Model, Scalar, Union } from "@typespec/compiler";
+import type { Enum, Model, Program, Scalar, Union } from "@typespec/compiler";
 import {
   type AliasStatementNode,
   type EnumStatementNode,
@@ -73,6 +73,21 @@ export const declarationPath = (node: DeclarationNode | OperationsNode): string[
     if (parent.kind === SyntaxKind.NamespaceStatement) path.unshift(tsName(parent.id.sv));
   }
   return path;
+};
+
+/** The paths of everything that `file` declares, joined with dots. */
+export const declaredPaths = (program: Program, file: string): Set<string> => {
+  const paths = new Set<string>();
+  const add = (items: Item[]) => {
+    for (const item of items) {
+      const node: Node = "items" in item ? item.node : item;
+      paths.add(declarationPath(node as DeclarationNode).join("."));
+      if ("items" in item) add(item.items);
+    }
+  };
+  const script = program.sourceFiles.get(file);
+  if (script) add(fileItems(script, () => true));
+  return paths;
 };
 
 const IDENTIFIER = /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u;

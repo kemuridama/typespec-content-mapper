@@ -7,10 +7,10 @@ import {
   type Program,
   type Type,
 } from "@typespec/compiler";
-import { type Node, SyntaxKind } from "./ast.ts";
+import { SyntaxKind } from "./ast.ts";
 import { getTsType } from "./decorators.ts";
 import { httpPartType, isVisible, type Visibility, visibilitySuffix } from "./http.ts";
-import { type DeclarationNode, declarationPath, fileItems, type Item, tsName } from "./names.ts";
+import { declarationPath, declaredPaths, tsName } from "./names.ts";
 import { protocolOf } from "./operation.ts";
 import { streamOf } from "./stream.ts";
 
@@ -138,26 +138,12 @@ export class Visibilities {
   #declaredIn(file: string): Set<string> {
     let declared = this.#declared.get(file);
     if (!declared) {
-      declared = new Set();
+      declared = declaredPaths(this.#program, file);
       this.#declared.set(file, declared);
-      const script = this.#program.sourceFiles.get(file);
-      if (script)
-        addPaths(
-          declared,
-          fileItems(script, () => true),
-        );
     }
     return declared;
   }
 }
-
-const addPaths = (paths: Set<string>, items: Item[]): void => {
-  for (const item of items) {
-    const node: Node = "items" in item ? item.node : item;
-    paths.add(declarationPath(node as DeclarationNode).join("."));
-    if ("items" in item) addPaths(paths, item.items);
-  }
-};
 
 const cache = new WeakMap<Program, Visibilities>();
 
