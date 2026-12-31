@@ -269,8 +269,9 @@ class Renderer {
           const own = type.kind === "Interface" && this.#fileOf(operation) === this.#file;
           const id = (own && operation.node?.id) || item.id;
           const names = type.kind === "Interface" ? [item.id.sv, operation.name] : [item.id.sv];
-          const members = ["input", "parsedInput"];
-          if (httpOperation(this.#program, operation)) members.push("output", "error");
+          const members = httpOperation(this.#program, operation)
+            ? ["method", "path", "input", "parsedInput", "output", "error"]
+            : ["input", "parsedInput"];
           return members.map((member) => ({
             id,
             name: pascalCase(...names, member),
@@ -376,6 +377,10 @@ class Renderer {
 
     const shape = this.#objectShape(parameters, false);
     const properties = shape.properties.filter((p) => !isContentType(this.#program, p));
+    if (http) {
+      this.builder.append(`${indent}method: ${JSON.stringify(http.verb)};\n`);
+      this.builder.append(`${indent}path: ${JSON.stringify(http.path)};\n`);
+    }
     this.builder.append(`${indent}input: {`);
     if (properties.length > 0 || shape.additional) {
       this.builder.append("\n");

@@ -31,6 +31,8 @@ test("operations have the type of their input", async () => {
     }
     /** Changes a pet. */
     export interface updatePet {
+      method: "put";
+      path: "/a/{id}";
       input: {
         /** Which one. */
         id: PetId;
@@ -45,11 +47,15 @@ test("operations have the type of their input", async () => {
       output: { status: 204; body: undefined };
       error: never;
     }
+    export type UpdatePetMethod = updatePet["method"];
+    export type UpdatePetPath = updatePet["path"];
     export type UpdatePetInput = updatePet["input"];
     export type UpdatePetParsedInput = updatePet["parsedInput"];
     export type UpdatePetOutput = updatePet["output"];
     export type UpdatePetError = updatePet["error"];
     export interface whole {
+      method: "post";
+      path: "/b/{id}";
       input: {
         id: PetId;
         pet: Pet;
@@ -58,11 +64,15 @@ test("operations have the type of their input", async () => {
       output: { status: 204; body: undefined };
       error: never;
     }
+    export type WholeMethod = whole["method"];
+    export type WholePath = whole["path"];
     export type WholeInput = whole["input"];
     export type WholeParsedInput = whole["parsedInput"];
     export type WholeOutput = whole["output"];
     export type WholeError = whole["error"];
     export interface uploadFile {
+      method: "put";
+      path: "/c";
       input: {
         file: Blob;
       };
@@ -70,16 +80,22 @@ test("operations have the type of their input", async () => {
       output: { status: 204; body: undefined };
       error: never;
     }
+    export type UploadFileMethod = uploadFile["method"];
+    export type UploadFilePath = uploadFile["path"];
     export type UploadFileInput = uploadFile["input"];
     export type UploadFileParsedInput = uploadFile["parsedInput"];
     export type UploadFileOutput = uploadFile["output"];
     export type UploadFileError = uploadFile["error"];
     export interface delete_ {
+      method: "get";
+      path: "/d";
       input: {};
       parsedInput: delete_["input"];
       output: { status: 204; body: undefined };
       error: never;
     }
+    export type DeleteMethod = delete_["method"];
+    export type DeletePath = delete_["path"];
     export type DeleteInput = delete_["input"];
     export type DeleteParsedInput = delete_["parsedInput"];
     export type DeleteOutput = delete_["output"];
@@ -117,83 +133,115 @@ test("operations have the types of their responses", async () => {
       code: number;
     }
     export interface create {
+      method: "post";
+      path: "/a";
       input: {};
       parsedInput: create["input"];
       output: { status: 201; body: Pet };
       error: { status: 404; body: { message: string } } | { status: number; body: Failure };
     }
+    export type CreateMethod = create["method"];
+    export type CreatePath = create["path"];
     export type CreateInput = create["input"];
     export type CreateParsedInput = create["parsedInput"];
     export type CreateOutput = create["output"];
     export type CreateError = create["error"];
     export interface either {
+      method: "get";
+      path: "/b";
       input: {};
       parsedInput: either["input"];
       output: { status: 200; body: Pet } | { status: 202; body: Pet } | { status: 204; body: undefined };
       error: never;
     }
+    export type EitherMethod = either["method"];
+    export type EitherPath = either["path"];
     export type EitherInput = either["input"];
     export type EitherParsedInput = either["parsedInput"];
     export type EitherOutput = either["output"];
     export type EitherError = either["error"];
     export interface wrapped {
+      method: "get";
+      path: "/c";
       input: {};
       parsedInput: wrapped["input"];
       output: { status: 200; body: Pet };
       error: { status: 409; body: Failure };
     }
+    export type WrappedMethod = wrapped["method"];
+    export type WrappedPath = wrapped["path"];
     export type WrappedInput = wrapped["input"];
     export type WrappedParsedInput = wrapped["parsedInput"];
     export type WrappedOutput = wrapped["output"];
     export type WrappedError = wrapped["error"];
     export interface ranged {
+      method: "get";
+      path: "/d";
       input: {};
       parsedInput: ranged["input"];
       output: { status: number; body: { note: string } };
       error: never;
     }
+    export type RangedMethod = ranged["method"];
+    export type RangedPath = ranged["path"];
     export type RangedInput = ranged["input"];
     export type RangedParsedInput = ranged["parsedInput"];
     export type RangedOutput = ranged["output"];
     export type RangedError = ranged["error"];
     export interface list {
+      method: "get";
+      path: "/e";
       input: {};
       parsedInput: list["input"];
       output: { status: 200; body: Pet[] };
       error: never;
     }
+    export type ListMethod = list["method"];
+    export type ListPath = list["path"];
     export type ListInput = list["input"];
     export type ListParsedInput = list["parsedInput"];
     export type ListOutput = list["output"];
     export type ListError = list["error"];
     export interface download {
+      method: "get";
+      path: "/f";
       input: {};
       parsedInput: download["input"];
       output: { status: 200; body: Blob };
       error: never;
     }
+    export type DownloadMethod = download["method"];
+    export type DownloadPath = download["path"];
     export type DownloadInput = download["input"];
     export type DownloadParsedInput = download["parsedInput"];
     export type DownloadOutput = download["output"];
     export type DownloadError = download["error"];
     export interface unmarked {
+      method: "get";
+      path: "/g";
       input: {};
       parsedInput: unmarked["input"];
       output: { status: 400; body: { reason: string } };
       error: never;
     }
+    export type UnmarkedMethod = unmarked["method"];
+    export type UnmarkedPath = unmarked["path"];
     export type UnmarkedInput = unmarked["input"];
     export type UnmarkedParsedInput = unmarked["parsedInput"];
     export type UnmarkedOutput = unmarked["output"];
     export type UnmarkedError = unmarked["error"];
     export interface Pets {
       remove: {
+        method: "get";
+        path: "/h";
         input: {};
         parsedInput: Pets["remove"]["input"];
         output: { status: 204; body: undefined };
         error: never;
       };
     }
+    export type PetsRemoveMethod = Pets["remove"]["method"];
+    export type PetsRemovePath = Pets["remove"]["path"];
     export type PetsRemoveInput = Pets["remove"]["input"];
     export type PetsRemoveParsedInput = Pets["remove"]["parsedInput"];
     export type PetsRemoveOutput = Pets["remove"]["output"];
@@ -415,6 +463,8 @@ test("the types of operations have names of their own", async () => {
       outer: true;
     }
     export interface listPets {
+      method: "post";
+      path: "/";
       input: {
         limit?: number;
       };
@@ -424,27 +474,37 @@ test("the types of operations have names of their own", async () => {
       output: { status: 204; body: undefined };
       error: never;
     }
+    export type ListPetsMethod = listPets["method"];
+    export type ListPetsPath = listPets["path"];
     export type ListPetsParsedInput = listPets["parsedInput"];
     export type ListPetsOutput = listPets["output"];
     export type ListPetsError = listPets["error"];
     export interface pet_groups {
       delete: {
+        method: "get";
+        path: "/b/x";
         input: {};
         parsedInput: pet_groups["delete"]["input"];
         output: { status: 204; body: undefined };
         error: never;
       };
       "with-dash": {
+        method: "get";
+        path: "/b";
         input: {};
         parsedInput: pet_groups["with-dash"]["input"];
         output: { status: 204; body: undefined };
         error: never;
       };
     }
+    export type PetGroupsDeleteMethod = pet_groups["delete"]["method"];
+    export type PetGroupsDeletePath = pet_groups["delete"]["path"];
     export type PetGroupsDeleteInput = pet_groups["delete"]["input"];
     export type PetGroupsDeleteParsedInput = pet_groups["delete"]["parsedInput"];
     export type PetGroupsDeleteOutput = pet_groups["delete"]["output"];
     export type PetGroupsDeleteError = pet_groups["delete"]["error"];
+    export type PetGroupsWithDashMethod = pet_groups["with-dash"]["method"];
+    export type PetGroupsWithDashPath = pet_groups["with-dash"]["path"];
     export type PetGroupsWithDashInput = pet_groups["with-dash"]["input"];
     export type PetGroupsWithDashParsedInput = pet_groups["with-dash"]["parsedInput"];
     export type PetGroupsWithDashOutput = pet_groups["with-dash"]["output"];
@@ -455,32 +515,44 @@ test("the types of operations have names of their own", async () => {
         other: SaveInput$1;
       }
       export interface get {
+        method: "get";
+        path: "/c/d";
         input: {};
         parsedInput: get["input"];
         output: { status: 204; body: undefined };
         error: never;
       }
+      export type GetMethod = get["method"];
+      export type GetPath = get["path"];
       export type GetInput = get["input"];
       export type GetParsedInput = get["parsedInput"];
       export type GetOutput = get["output"];
       export type GetError = get["error"];
       export interface listPets {
+        method: "post";
+        path: "/c/e";
         input: {};
         parsedInput: listPets["input"];
         output: { status: 204; body: undefined };
         error: never;
       }
+      export type ListPetsMethod = listPets["method"];
+      export type ListPetsPath = listPets["path"];
       export type ListPetsInput = listPets["input"];
       export type ListPetsParsedInput = listPets["parsedInput"];
       export type ListPetsOutput = listPets["output"];
       export type ListPetsError = listPets["error"];
     }
     export interface save {
+      method: "get";
+      path: "/f";
       input: {};
       parsedInput: save["input"];
       output: { status: 204; body: undefined };
       error: never;
     }
+    export type SaveMethod = save["method"];
+    export type SavePath = save["path"];
     export type SaveInput = save["input"];
     export type SaveParsedInput = save["parsedInput"];
     export type SaveOutput = save["output"];
@@ -537,4 +609,46 @@ test("editors follow the names of the types of operations", async () => {
   const other = await server.rename("src/index.ts", "input: |PetsListInput", "Other");
   expect(other).not.toHaveProperty(["src/main.tsp"]);
   expect(await server.rename("src/main.tsp", "|list(", "other")).toEqual({});
+});
+
+test("operations have their method and path", async () => {
+  const project = createFixture({
+    "src/index.ts": `
+      import type { Files, health } from "./main.tsp";
+      import type { FilesReadMethod, FilesReadPath, Shop } from "./main.tsp";
+      type Same<A, B> = [A, B] extends [B, A] ? true : false;
+      export const same: [
+        Same<health["method"], "get">,
+        Same<health["path"], "/">,
+        Same<Files["save"]["method"], "post">,
+        Same<Files["save"]["path"], "/v1/files">,
+        Same<FilesReadMethod, "get">,
+        Same<FilesReadPath, "/v1/files/{file-id}/raw/{path}">,
+        Same<Shop.PatchPath, "/shop/{id}">,
+        Same<Shop.PatchMethod, "patch">,
+      ] = [true, true, true, true, true, true, true, true];
+      export const wrong: FilesReadMethod = "post";
+    `,
+    "src/main.tsp": `
+      import "@typespec/http";
+      using Http;
+      @service @server("https://example.com/api", "main") namespace Api;
+      op health(): void;
+      @route("/v1/files") interface Files {
+        save(@body text: string): void;
+        @route("{file-id}/raw") read(
+          @path \`file-id\`: string,
+          @path(#{ allowReserved: true }) path: string,
+          @query limit?: int32,
+        ): void;
+      }
+      @route("/shop") namespace Shop {
+        @patch(#{ implicitOptionality: true }) op patch(@path id: string, name: string): void;
+      }
+    `,
+  });
+  const output = await project.tsc();
+  expect(output.match(/error .*/g)).toEqual([
+    `error TS2322: Type '"post"' is not assignable to type '"get"'.`,
+  ]);
 });
