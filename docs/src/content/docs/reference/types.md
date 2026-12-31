@@ -4,23 +4,23 @@ description: The TypeScript type that each part of TypeSpec becomes.
 ---
 
 Types describe the JSON representation of your API, so you can use them for the result of `fetch`.
-Change some of this with [options](/typespec-content-mapper/reference/options/), and the type of a single scalar,
-model, enum, union or property with [`@tsType`](/typespec-content-mapper/guides/custom-types/).
+Change some of this with [options](/reference/options/), and the type of a single scalar,
+model, enum, union or property with [`@tsType`](/guides/custom-types/).
 
-| TypeSpec                                       | TypeScript                                                                    |
-| ---------------------------------------------- | ----------------------------------------------------------------------------- |
-| `model`                                        | `interface`, with `extends` and optional properties                           |
-| `...Spread`, `model A is B`                    | the resulting properties                                                      |
-| `T[]`, `Record<T>`                             | `T[]`, `{ [key: string]: T }`                                                 |
-| `enum`, `union`                                | a union type                                                                  |
-| `@discriminated union`                         | a union of `{ kind, value }` envelopes, or as configured                      |
-| `scalar`, `alias`                              | a type alias                                                                  |
-| numeric types, including `int64` and `decimal` | `number`                                                                      |
-| dates, times, `duration`, `bytes`, `url`       | `string`                                                                      |
-| a template instance, such as `Page<Pet>`       | written out in place                                                          |
-| `op`, `interface`                              | an `interface`, see [Operations](/typespec-content-mapper/guides/operations/) |
-| `namespace A { }`                              | `namespace A { }`                                                             |
-| `/** */`, `@doc`                               | JSDoc                                                                         |
+| TypeSpec                                       | TypeScript                                               |
+| ---------------------------------------------- | -------------------------------------------------------- |
+| `model`                                        | `interface`, with `extends` and optional properties      |
+| `...Spread`, `model A is B`                    | the resulting properties                                 |
+| `T[]`, `Record<T>`                             | `T[]`, `{ [key: string]: T }`                            |
+| `enum`, `union`                                | a union type                                             |
+| `@discriminated union`                         | a union of `{ kind, value }` envelopes, or as configured |
+| `scalar`, `alias`                              | a type alias                                             |
+| numeric types, including `int64` and `decimal` | `number`                                                 |
+| dates, times, `duration`, `bytes`, `url`       | `string`                                                 |
+| a template instance, such as `Page<Pet>`       | written out in place                                     |
+| `op`, `interface`                              | an `interface`, see [Operations](/guides/operations/)    |
+| `namespace A { }`                              | `namespace A { }`                                        |
+| `/** */`, `@doc`                               | JSDoc                                                    |
 
 ## Details
 

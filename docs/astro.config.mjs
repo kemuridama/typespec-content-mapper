@@ -5,7 +5,6 @@ import starlightLinksValidator from "starlight-links-validator";
 const repository = "https://github.com/kemuridama/typespec-content-mapper";
 
 export default defineConfig({
-  base: "/typespec-content-mapper",
   integrations: [
     starlight({
       customCss: ["./src/styles/theme.css"],
@@ -28,5 +27,5 @@ export default defineConfig({
       title: "typespec-content-mapper",
     }),
   ],
-  site: "https://kemuridama.github.io",
+  site: "https://typespec-content-mapper.kemuridama.jp",
 });

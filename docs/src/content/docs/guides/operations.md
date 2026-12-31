@@ -41,7 +41,7 @@ type with such a name, that type is kept and the member is the only way to get t
 ## Members
 
 - `method` is in lower case. `path` is the whole route with its parameters as in `{id}`, like the paths
-  of OpenAPI. It has no query, and nothing of `@server`. Set the option [`pathStyle`](/typespec-content-mapper/reference/options/#pathstyle) to `"colon"` to get
+  of OpenAPI. It has no query, and nothing of `@server`. Set the option [`pathStyle`](/reference/options/#pathstyle) to `"colon"` to get
   `:id` instead, like the routes of Hono and Express. The default is `"braces"`.
 - `input` is what a client sends. It has all parameters together, whether they are in the path, the
   query, a header or the body. The `Content-Type` header is left out.

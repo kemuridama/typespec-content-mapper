@@ -52,13 +52,13 @@ See [examples/basic](./examples/basic) for a complete project.
 
 ## Documentation
 
-Read the documentation at **<https://kemuridama.github.io/typespec-content-mapper/>**.
+Read the documentation at **<https://typespec-content-mapper.kemuridama.jp/>**.
 
-- [Getting started](https://kemuridama.github.io/typespec-content-mapper/getting-started/)
-- [Operations](https://kemuridama.github.io/typespec-content-mapper/guides/operations/): the method, path, input and output of your API as types
-- [Custom types](https://kemuridama.github.io/typespec-content-mapper/guides/custom-types/): `@tsType`, branded types and constants
-- [tsdown and Rolldown](https://kemuridama.github.io/typespec-content-mapper/guides/bundlers/)
-- [Type mapping](https://kemuridama.github.io/typespec-content-mapper/reference/types/), [options](https://kemuridama.github.io/typespec-content-mapper/reference/options/) and [limitations](https://kemuridama.github.io/typespec-content-mapper/reference/limitations/)
+- [Getting started](https://typespec-content-mapper.kemuridama.jp/getting-started/)
+- [Operations](https://typespec-content-mapper.kemuridama.jp/guides/operations/): the method, path, input and output of your API as types
+- [Custom types](https://typespec-content-mapper.kemuridama.jp/guides/custom-types/): `@tsType`, branded types and constants
+- [tsdown and Rolldown](https://typespec-content-mapper.kemuridama.jp/guides/bundlers/)
+- [Type mapping](https://typespec-content-mapper.kemuridama.jp/reference/types/), [options](https://typespec-content-mapper.kemuridama.jp/reference/options/) and [limitations](https://typespec-content-mapper.kemuridama.jp/reference/limitations/)
 
 ## Development
 

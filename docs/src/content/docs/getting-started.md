@@ -18,7 +18,7 @@ npm install --save-dev --save-exact typespec-content-mapper
 ## Configure TypeScript
 
 Add the package to `contentMappers`, with the root of your TypeSpec program as the
-[`entrypoint`](/typespec-content-mapper/reference/options/#entrypoint):
+[`entrypoint`](/reference/options/#entrypoint):
 
 ```jsonc title="tsconfig.json"
 {
@@ -68,6 +68,6 @@ Content mappers run code during compilation, so TypeScript only starts them when
 ## Next steps
 
 - See [examples/basic](https://github.com/kemuridama/typespec-content-mapper/tree/main/examples/basic) for a complete project.
-- Look up what each part of TypeSpec becomes in the [type mapping](/typespec-content-mapper/reference/types/).
-- Use the types of your API's [operations](/typespec-content-mapper/guides/operations/).
-- Map scalars and enums to [your own types](/typespec-content-mapper/guides/custom-types/).
+- Look up what each part of TypeSpec becomes in the [type mapping](/reference/types/).
+- Use the types of your API's [operations](/guides/operations/).
+- Map scalars and enums to [your own types](/guides/custom-types/).

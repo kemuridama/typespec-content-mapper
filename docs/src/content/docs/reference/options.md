@@ -55,7 +55,7 @@ export interface Pet {
 }
 ```
 
-Types that you set with [`@tsType`](/typespec-content-mapper/guides/custom-types/) stay as they are.
+Types that you set with [`@tsType`](/guides/custom-types/) stay as they are.
 
 ## `readonlyArrays`
 
@@ -68,9 +68,9 @@ export interface Pet {
 }
 ```
 
-Types that you set with [`@tsType`](/typespec-content-mapper/guides/custom-types/) stay as they are.
+Types that you set with [`@tsType`](/guides/custom-types/) stay as they are.
 
 ## `pathStyle`
 
-How the `path` of an [operation](/typespec-content-mapper/guides/operations/) shows its parameters: `"braces"` for `/groups/{id}`,
+How the `path` of an [operation](/guides/operations/) shows its parameters: `"braces"` for `/groups/{id}`,
 like the paths of OpenAPI, or `"colon"` for `/groups/:id`, like the routes of Hono and Express.
