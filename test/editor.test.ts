@@ -116,3 +116,13 @@ test("applies unsaved changes to a .tsp file", async () => {
     "invalid-ref: Unknown identifier Kindd",
   ]);
 });
+
+test("goes to the definition of an alias", async () => {
+  const aliasFiles = {
+    "src/main.tsp": `alias PetId = string;`,
+    "src/index.ts": `import type { PetId } from "./main.tsp"; export const id: PetId = "";`,
+  };
+  const server = await LanguageServer.start(createFixture(aliasFiles).dir);
+  for (const file of Object.keys(aliasFiles)) server.open(file);
+  expect(await server.definition("src/index.ts", "id: |PetId")).toEqual(["src/main.tsp:1: PetId"]);
+});

@@ -1,6 +1,7 @@
 import type { Enum, Model, Scalar, Union } from "@typespec/compiler";
 import {
   SyntaxKind,
+  type AliasStatementNode,
   type EnumStatementNode,
   type InterfaceStatementNode,
   type ModelStatementNode,
@@ -30,14 +31,20 @@ export interface NamespaceBlock {
   items: Item[];
 }
 
-export type Item = DeclarationNode | OperationsNode | NamespaceBlock;
+export type Item = DeclarationNode | OperationsNode | AliasStatementNode | NamespaceBlock;
 
-/** Exported declarations of a file in source order. A file-level `namespace X;` adds no nesting. */
-export function fileItems(script: TypeSpecScriptNode): Item[] {
-  return script.statements.flatMap(nodeItems);
+/**
+ * Exported declarations of a file in source order. A file-level `namespace X;` adds no nesting.
+ * An `alias` can also stand for something that is not a type, which `isTypeAlias` tells apart.
+ */
+export function fileItems(
+  script: TypeSpecScriptNode,
+  isTypeAlias: (node: AliasStatementNode) => boolean,
+): Item[] {
+  return script.statements.flatMap((node) => nodeItems(node, isTypeAlias));
 }
 
-function nodeItems(node: Node): Item[] {
+function nodeItems(node: Node, isTypeAlias: (node: AliasStatementNode) => boolean): Item[] {
   switch (node.kind) {
     case SyntaxKind.ModelStatement:
     case SyntaxKind.UnionStatement:
@@ -48,10 +55,12 @@ function nodeItems(node: Node): Item[] {
       return node.templateParameters.length > 0 ? [] : [node];
     case SyntaxKind.EnumStatement:
       return [node];
+    case SyntaxKind.AliasStatement:
+      return node.templateParameters.length === 0 && isTypeAlias(node) ? [node] : [];
     case SyntaxKind.NamespaceStatement: {
       if (node.statements === undefined) return [];
       const children = [node.statements].flat() as Node[];
-      const items = children.flatMap(nodeItems);
+      const items = children.flatMap((child) => nodeItems(child, isTypeAlias));
       return items.length > 0 ? [{ node, items }] : [];
     }
     default:

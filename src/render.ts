@@ -34,7 +34,7 @@ import {
   type PositionEncoding,
   type SpanMapFeatures,
 } from "ts-content-mapper";
-import { SyntaxKind, type IdentifierNode, type Node } from "./ast.ts";
+import { SyntaxKind, type AliasStatementNode, type IdentifierNode, type Node } from "./ast.ts";
 import { getTsType, type TsType } from "./decorators.ts";
 import { importedName, tokenizeExpression } from "./expression.ts";
 import { httpOperation, httpPartType, isContentType, isHttpFile } from "./http.ts";
@@ -155,7 +155,11 @@ class Renderer {
     this.#file = file;
     this.#declarationKind = declarationKind;
     this.#source = script.file.text;
-    this.#items = fileItems(script);
+    this.#items = fileItems(script, (node) => {
+      const { kind } = program.checker.getTypeForNode(node);
+      // Operations are not a type that something else could have.
+      return kind !== "Operation" && kind !== "Interface" && kind !== "Namespace";
+    });
     this.#names = new ModuleNames(this.#items);
     this.builder = new MappedCodeBuilder(this.#source, { positionEncoding: encoding });
   }
@@ -247,6 +251,8 @@ class Renderer {
         item.kind === SyntaxKind.InterfaceStatement
       ) {
         this.#writeOperations(item, scope, indent);
+      } else if (item.kind === SyntaxKind.AliasStatement) {
+        this.#writeAlias(item, scope, indent);
       } else {
         this.#writeDeclaration(item, scope, indent);
       }
@@ -413,6 +419,17 @@ class Renderer {
     if (shape.additional) this.#write(`${indent}${this.#indexSignature(shape, scope)};\n`);
   }
 
+  /** An `alias` only exists as a name: other types refer to what it stands for. */
+  #writeAlias(node: AliasStatementNode, scope: string[], indent: string): void {
+    const type = this.#program.checker.getTypeForNode(node);
+    // The compiler only knows the documentation of the type that the alias stands for.
+    const docs = node.docs?.flatMap(({ content }) => content.map(({ text }) => text));
+    this.#writeDocText(docs?.join("\n"), indent);
+    this.builder.append(`${indent}export type `);
+    this.#writeName(node.id, tsName(node.id.sv), TYPE_NAME_FEATURES);
+    this.#write(` = ${this.#text(type, scope)};\n`);
+  }
+
   #writeName(
     id: IdentifierNode,
     name: string,
@@ -455,7 +472,11 @@ class Renderer {
   }
 
   #writeDoc(type: Type, indent: string): void {
-    const doc = getDoc(this.#program, type)?.trim().replaceAll("*/", "*\\/");
+    this.#writeDocText(getDoc(this.#program, type), indent);
+  }
+
+  #writeDocText(text: string | undefined, indent: string): void {
+    const doc = text?.trim().replaceAll("*/", "*\\/");
     if (!doc) return;
     const lines = doc.split(/\r?\n/);
     this.builder.append(

@@ -133,6 +133,28 @@ test("maps scalars, models, properties and built-in types", async () => {
   expect(await project.tsc()).toBe("");
 });
 
+test("an alias names a branded type of a template", async () => {
+  const project = createFixture({
+    "src/lib/brand.ts": `export type Brand<T, K extends string> = T & { readonly brand: K };`,
+    "src/main.tsp": `import "./api/ids.tsp"; model Pet { id: PetId; owner: UserId; }`,
+    "src/api/ids.tsp": `
+      import "typespec-content-mapper";
+      @TypeScript.tsType("Brand<string, '\${Name}'>", "../lib/brand.ts")
+      scalar Branded<Name extends valueof string> extends string;
+      alias PetId = Branded<"PetId">;
+      alias UserId = Branded<"UserId">;
+    `,
+    "src/index.ts": `
+      import type { PetId, UserId } from "./api/ids.tsp";
+      import type { Pet } from "./main.tsp";
+      export const right = (pet: Pet): [PetId, UserId] => [pet.id, pet.owner];
+      export const wrong = (pet: Pet): PetId => pet.owner;
+    `,
+  });
+  const output = await project.tsc();
+  expect(output.match(/error TS\d+/g)).toEqual(["error TS2322"]);
+});
+
 test("reports a wrong type or module at the decorator", async () => {
   const project = createFixture(kindFiles(enumKind.replace(`"Kind"`, `"Kinds"`)));
   expect(await project.tsc()).toMatch(/^src\/api\/user\.tsp\(2,10\): error TS2\d+: .*'Kinds'/m);
