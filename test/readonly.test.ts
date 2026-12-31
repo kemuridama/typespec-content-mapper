@@ -48,6 +48,10 @@ test("makes properties readonly", async () => {
       output: { readonly status: 200; readonly body: Pet[] | null };
       error: never;
     }
+    export type CreateInput = create["input"];
+    export type CreateParsed = create["parsed"];
+    export type CreateOutput = create["output"];
+    export type CreateError = create["error"];
     "
   `);
 });
@@ -84,6 +88,10 @@ test("makes arrays readonly", async () => {
       output: { status: 200; body: readonly Pet[] | null };
       error: never;
     }
+    export type CreateInput = create["input"];
+    export type CreateParsed = create["parsed"];
+    export type CreateOutput = create["output"];
+    export type CreateError = create["error"];
     "
   `);
 });
