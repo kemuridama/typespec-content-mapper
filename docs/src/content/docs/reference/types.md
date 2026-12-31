@@ -32,7 +32,8 @@ model, enum, union or property with [`@tsType`](/guides/custom-types/).
 - Templates are not exported, and neither is an `alias` of an operation, an interface or a namespace.
 - Where an `alias` is used, the type that it stands for is written instead of its name.
 - Types of libraries such as `@typespec/http` are written out where they are used.
-- `@visibility` is ignored: all properties are included.
+- `@visibility` applies to operations, see [Visibility](/guides/operations/#visibility). The model itself has all
+  properties.
 
 ## Import
 

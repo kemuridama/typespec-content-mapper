@@ -1,5 +1,7 @@
 import type { ModelProperty, Operation, Program, Type } from "@typespec/compiler";
-import type { HttpOperation } from "@typespec/http";
+import type { HttpOperation, Visibility } from "@typespec/http";
+
+export type { Visibility };
 
 /** `@typespec/http`, or `undefined` when the project does not use it. */
 const http = await import("@typespec/http").catch((error: NodeJS.ErrnoException) => {
@@ -31,3 +33,22 @@ export const httpOperation = (
 /** Whether `type` is the `File` model of `@typespec/http` or extends it. */
 export const isHttpFile = (program: Program, type: Type): boolean =>
   http?.isOrExtendsHttpFile(program, type) ?? false;
+
+/** The visibility of what clients send to `operation`, without flags that are not about visibility. */
+export const requestVisibility = (
+  program: Program,
+  { operation, verb }: HttpOperation,
+): Visibility => http!.resolveRequestVisibility(program, operation, verb) & http!.Visibility.All;
+
+/** The visibility of what servers respond with. */
+export const responseVisibility = (): Visibility => http!.Visibility.Read;
+
+export const isVisible = (
+  program: Program,
+  property: ModelProperty,
+  visibility: Visibility,
+): boolean => http!.isVisible(program, property, visibility);
+
+/** What to add to the name of a type with this visibility, such as `Create`. */
+export const visibilitySuffix = (visibility: Visibility): string =>
+  http!.getVisibilitySuffix(visibility) || "None";
