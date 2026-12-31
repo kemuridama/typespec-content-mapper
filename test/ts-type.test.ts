@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 import { createFixture, tsconfig } from "./fixture.ts";
@@ -169,18 +169,105 @@ test("reports a wrong type or module at the decorator", async () => {
   );
 });
 
-test("does not get in the way of tsp compile", () => {
-  const project = createFixture(kindFiles(enumKind));
+/** Runs `tsp compile` and returns its diagnostics, one per line. */
+const tspCompile = (dir: string, entrypoint = "src/api/main.tsp"): string[] => {
   const root = resolve(import.meta.dirname, "..");
-  const output = execFileSync(
-    process.execPath,
-    [
-      join(root, "node_modules/@typespec/compiler/cmd/tsp.js"),
-      "compile",
-      "src/api/main.tsp",
-      "--no-emit",
-    ],
-    { cwd: project.dir, encoding: "utf8" },
+  const tsp = join(root, "node_modules/@typespec/compiler/cmd/tsp.js");
+  const args = [tsp, "compile", entrypoint, "--no-emit", "--pretty=false"];
+  const { stdout } = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8" });
+  const lines = stdout.split("\n").filter((line) => / - (?:error|warning) /.test(line));
+  if (lines.length === 0) expect(stdout).toContain("Compilation completed successfully");
+  return lines;
+};
+
+test("does not get in the way of tsp compile", () => {
+  expect(tspCompile(createFixture(kindFiles(enumKind)).dir)).toEqual([]);
+});
+
+const referenceFiles = {
+  "node_modules/money/index.d.ts": "export declare class Money { cents: number }",
+  "node_modules/money/package.json": JSON.stringify({ name: "money", types: "index.d.ts" }),
+  "src/globals.ts": "export {}; declare global { interface FromModule { a: 1 } }",
+  "src/lib/brand.ts": `
+    export type Brand<T, K extends string> = T & { readonly brand: K };
+    type Hidden = 1;
+  `,
+  "src/types.d.ts": "interface Ambient { a: 1 }",
+};
+const referenceConfig = tsconfig(
+  { entrypoint: "src/api/main.tsp" },
+  { noUnusedLocals: true, paths: { "@/*": ["./src/*"] } },
+);
+const scalars = (...args: string[]) =>
+  [
+    `import "typespec-content-mapper"; using TypeScript;`,
+    ...args.map((arg, index) => `@tsType(${arg}) scalar S${index} extends string;`),
+  ].join("\n");
+const validTypes = [
+  `"Brand<string, 'A'>", "../lib/brand.ts"`,
+  `"Brand<string, 'A'>", "@/lib/brand.ts"`,
+  `"Money", "money"`,
+  `"Date"`,
+  `"Ambient"`,
+  `"FromModule"`,
+];
+
+test("tsp compile accepts modules, packages, paths and global types", () => {
+  const project = createFixture({
+    ...referenceFiles,
+    "src/api/main.tsp": scalars(...validTypes),
+    "tsconfig.json": referenceConfig,
+  });
+  expect(tspCompile(project.dir)).toEqual([]);
+});
+
+test("tsp compile reports missing types and modules at the decorator", () => {
+  const project = createFixture({
+    ...referenceFiles,
+    "src/api/main.tsp": scalars(
+      `"Brands<string, 'A'>", "../lib/brand.ts"`,
+      `"Hidden", "../lib/brand.ts"`,
+      `"Brand<string>", "../lib/brand.ts"`,
+      `"Brand<string, 'A'>", "../lib/nope.ts"`,
+      `"Money", "moneys"`,
+      `"Datee"`,
+      `"Array<string"`,
+      ...validTypes,
+    ),
+    "tsconfig.json": referenceConfig,
+  });
+  const found = tspCompile(project.dir).map((line) =>
+    line.replace(
+      /^.*main\.tsp:(\d+:\d+) - (\w+) \S+unresolved-ts-type: .*\((TS\d+)\)$/,
+      "$1 $2 $3",
+    ),
   );
-  expect(output).toContain("Compilation completed successfully");
+  expect(found).toEqual([
+    "2:9 error TS2724",
+    "3:9 error TS2459",
+    "4:9 error TS2314",
+    "5:31 error TS2307",
+    "6:18 error TS2307",
+    "7:9 error TS2552",
+    "8:9 error TS1005",
+  ]);
+});
+
+test("tsp compile finds the configuration through references, and is silent without one", () => {
+  const files = {
+    ...referenceFiles,
+    "src/api/main.tsp": scalars(`"Nope", "@/lib/brand.ts"`, ...validTypes),
+    "tsconfig.app.json": referenceConfig,
+    "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "./tsconfig.app.json" }] }),
+  };
+  const project = createFixture(files);
+  expect(tspCompile(project.dir)).toEqual([expect.stringMatching(/:2:9 .*'Nope'/)]);
+
+  project.write({ "tsconfig.json": JSON.stringify({ include: ["src"] }) });
+  expect(tspCompile(project.dir)).toEqual([]);
+});
+
+test("tsc reports a missing type only once", async () => {
+  const project = createFixture(kindFiles(enumKind.replace(`"Kind"`, `"Kinds"`)));
+  expect(await project.tsc()).not.toContain("unresolved-ts-type");
 });

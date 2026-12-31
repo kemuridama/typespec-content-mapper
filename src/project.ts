@@ -12,6 +12,7 @@ import {
   type Program,
   resolvePath,
 } from "@typespec/compiler";
+import { skipCheck } from "./check.ts";
 
 /** An error of the TypeSpec program, located in one of its files. */
 export interface SourceError {
@@ -108,7 +109,7 @@ export const compileProject = async (
   const track = (path: string) => {
     if (path.endsWith(".tsp") && !path.includes("/node_modules/")) lookups.add(normalizePath(path));
   };
-  const host: CompilerHost = {
+  const host: CompilerHost = skipCheck({
     ...NodeHost,
     async readFile(path) {
       track(path);
@@ -121,7 +122,7 @@ export const compileProject = async (
       track(path);
       return NodeHost.stat(path);
     },
-  };
+  });
   return new Compilation(await compile(host, entrypoint, { noEmit: true }), lookups, entrypoint);
 };
 

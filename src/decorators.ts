@@ -5,11 +5,13 @@ import {
   getDirectoryPath,
   getSourceLocation,
   normalizePath,
+  NoTarget,
   paramMessage,
   type Program,
   resolvePath,
   type Type,
 } from "@typespec/compiler";
+import { checkTsTypes, isCheckSkipped } from "./check.ts";
 import { importedName } from "./expression.ts";
 
 export const $lib = createTypeSpecLibrary({
@@ -19,6 +21,16 @@ export const $lib = createTypeSpecLibrary({
         empty: "The TypeScript type must not be empty.",
         noName: paramMessage`The TypeScript type '${"type"}' has no name to import from '${"from"}'.`,
       },
+      severity: "error",
+    },
+    "ts-type-check-failed": {
+      messages: {
+        default: paramMessage`Could not check the types of '@tsType' with TypeScript: ${"error"}`,
+      },
+      severity: "warning",
+    },
+    "unresolved-ts-type": {
+      messages: { default: paramMessage`${"message"} (TS${"code"})` },
       severity: "error",
     },
   },
@@ -72,6 +84,27 @@ const $tsType = (context: DecoratorContext, target: Type, type: string, from?: s
 const directoryOf = (context: DecoratorContext): string => {
   const location = getSourceLocation(context.decoratorTarget);
   return getDirectoryPath(normalizePath(location.file.path));
+};
+
+/** Reports types that TypeScript cannot resolve, so that `tsp compile` and editors show them. */
+export const $onValidate = async (program: Program): Promise<void> => {
+  if (isCheckSkipped(program)) return;
+  try {
+    const tsTypes = program.stateMap(key).values() as Iterable<TsType>;
+    for (const { code, message, target } of await checkTsTypes(program, tsTypes)) {
+      $lib.reportDiagnostic(program, {
+        code: "unresolved-ts-type",
+        format: { code: String(code), message },
+        target,
+      });
+    }
+  } catch (error) {
+    $lib.reportDiagnostic(program, {
+      code: "ts-type-check-failed",
+      format: { error: error instanceof Error ? error.message : String(error) },
+      target: NoTarget,
+    });
+  }
 };
 
 export const $decorators = { TypeScript: { tsType: $tsType } };
