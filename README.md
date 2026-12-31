@@ -56,6 +56,7 @@ Read the documentation at **<https://typespec-content-mapper.kemuridama.jp/>**.
 
 - [Getting started](https://typespec-content-mapper.kemuridama.jp/getting-started/)
 - [Operations](https://typespec-content-mapper.kemuridama.jp/guides/operations/): the method, path, input and output of your API as types
+- [GraphQL](https://typespec-content-mapper.kemuridama.jp/guides/graphql/) and [gRPC](https://typespec-content-mapper.kemuridama.jp/guides/grpc/): the operations of `@typespec/graphql` and `@typespec/protobuf`
 - [Custom types](https://typespec-content-mapper.kemuridama.jp/guides/custom-types/): `@tsType`, branded types and constants
 - [Zod and Valibot](https://typespec-content-mapper.kemuridama.jp/guides/schemas/): check that your schemas match the types
 - [tsdown and Rolldown](https://typespec-content-mapper.kemuridama.jp/guides/bundlers/)

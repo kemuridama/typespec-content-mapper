@@ -18,56 +18,60 @@ test("declares models and operations as type aliases", async () => {
   `;
   expect(await renderFiles({ "main.tsp": text }, "main.tsp", { declarationKind: "type" }))
     .toMatchInlineSnapshot(`
-    "/** A pet. */
-    export type Pet = {
-      name: string;
-      parent?: Pet;
-    };
-    export type Dog = Pet & {
-      barks: boolean;
-    };
-    export type Puppy = Dog & {
-      name: "Rex";
-    };
-    export type Empty = {
-    };
-    export type Kind = "a";
-    export namespace Admin {
+      "/** A pet. */
       export type Pet = {
-        outer: Dog;
+        name: string;
+        parent?: Pet;
       };
-    }
-    export type read = {
-      input: {
-        id: string;
-        limit?: number;
+      export type Dog = Pet & {
+        barks: boolean;
       };
-      parsedInput: read["input"] & {
-        limit: number;
+      export type Puppy = Dog & {
+        name: "Rex";
       };
-    };
-    export type ReadInput = read["input"];
-    export type ReadParsedInput = read["parsedInput"];
-    export type Pets = {
-      remove: {
+      export type Empty = {
+      };
+      export type Kind = "a";
+      export namespace Admin {
+        export type Pet = {
+          outer: Dog;
+        };
+      }
+      export type read = {
         input: {
           id: string;
+          limit?: number;
         };
-        parsedInput: Pets["remove"]["input"];
+        parsedInput: read["input"] & {
+          limit: number;
+        };
+        output: Pet;
       };
-    };
-    export type PetsRemoveInput = Pets["remove"]["input"];
-    export type PetsRemoveParsedInput = Pets["remove"]["parsedInput"];
-    /** All operations of the program. */
-    export type Operations = {
-      read: read;
-      Pets: Pets;
-    };
-    type Inherited<T, K> = { [P in keyof T & K]: T[P] };
-    type Subset<A extends B, B> = A;
-    type Check = Subset<{ name: "Rex" }, Inherited<Dog, "name">>;
-    "
-  `);
+      export type ReadInput = read["input"];
+      export type ReadParsedInput = read["parsedInput"];
+      export type ReadOutput = read["output"];
+      export type Pets = {
+        remove: {
+          input: {
+            id: string;
+          };
+          parsedInput: Pets["remove"]["input"];
+          output: undefined;
+        };
+      };
+      export type PetsRemoveInput = Pets["remove"]["input"];
+      export type PetsRemoveParsedInput = Pets["remove"]["parsedInput"];
+      export type PetsRemoveOutput = Pets["remove"]["output"];
+      /** All operations of the program. */
+      export type Operations = {
+        read: read;
+        Pets: Pets;
+      };
+      type Inherited<T, K> = { [P in keyof T & K]: T[P] };
+      type Subset<A extends B, B> = A;
+      type Check = Subset<{ name: "Rex" }, Inherited<Dog, "name">>;
+      "
+    `);
 });
 
 test("type aliases are valid TypeScript", async () => {

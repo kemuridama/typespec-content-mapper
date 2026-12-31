@@ -1,5 +1,6 @@
 import type { ModelProperty, Operation, Program, Type } from "@typespec/compiler";
 import type { HttpOperation, Visibility } from "@typespec/http";
+import type { GraphQLKind } from "./graphql.ts";
 
 export type { Visibility };
 
@@ -42,6 +43,16 @@ export const requestVisibility = (
 
 /** The visibility of what servers respond with. */
 export const responseVisibility = (): Visibility => http!.Visibility.Read;
+
+/** The visibility of the parameters of a GraphQL operation, like `@typespec/graphql` has it. */
+export const graphqlVisibility = (kind: GraphQLKind): Visibility => {
+  const { Create, Query, Read, Update } = http!.Visibility;
+  if (kind === "mutation") return Create | Update;
+  return Read | Query;
+};
+
+/** Whether `@typespec/http` is installed, which everything about visibility needs. */
+export const hasVisibility = http !== undefined;
 
 export const isVisible = (
   program: Program,

@@ -9,16 +9,9 @@ import {
 } from "@typespec/compiler";
 import { type Node, SyntaxKind } from "./ast.ts";
 import { getTsType } from "./decorators.ts";
-import {
-  httpOperation,
-  httpPartType,
-  isVisible,
-  requestVisibility,
-  responseVisibility,
-  type Visibility,
-  visibilitySuffix,
-} from "./http.ts";
+import { httpPartType, isVisible, type Visibility, visibilitySuffix } from "./http.ts";
 import { type DeclarationNode, declarationPath, fileItems, type Item, tsName } from "./names.ts";
+import { protocolOf } from "./operation.ts";
 import { streamOf } from "./stream.ts";
 
 /**
@@ -45,15 +38,15 @@ export class Visibilities {
     };
     navigateProgram(program, {
       operation: (operation) => {
-        const http = httpOperation(program, operation);
-        if (!http) return;
-        visit(operation.parameters, requestVisibility(program, http));
-        visit(operation.returnType, responseVisibility());
-        for (const { body } of http.responses.flatMap(({ responses }) => responses)) {
+        const { http, input, output } = protocolOf(program, operation);
+        if (input !== undefined) visit(operation.parameters, input);
+        if (output === undefined) return;
+        visit(operation.returnType, output);
+        for (const { body } of http?.responses.flatMap(({ responses }) => responses) ?? []) {
           const stream = body && streamOf(program, body);
           if (!stream) continue;
           const types = "item" in stream ? [stream.item] : stream.events.map(({ data }) => data);
-          for (const type of types) visit(type, responseVisibility());
+          for (const type of types) visit(type, output);
         }
       },
     });

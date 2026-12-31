@@ -2,6 +2,7 @@ import {
   type DiagnosticTarget,
   type EncodeData,
   type Enum,
+  type EnumMember,
   getDeprecationDetails,
   getDirectoryPath,
   getDiscriminatedUnion,
@@ -19,8 +20,10 @@ import {
   isStdNamespace,
   isTemplateDeclaration,
   isTemplateDeclarationOrInstance,
+  isVoidType,
   type Model,
   type ModelProperty,
+  type Namespace,
   normalizePath,
   type Operation,
   type Program,
@@ -30,6 +33,7 @@ import {
   type SourceFile,
   type Type,
   type Union,
+  type UnionVariant,
 } from "@typespec/compiler";
 import type { HttpOperation, HttpPayloadBody } from "@typespec/http";
 import {
@@ -42,16 +46,7 @@ import {
 import { type AliasStatementNode, type IdentifierNode, type Node, SyntaxKind } from "./ast.ts";
 import { getTsType, type TsType } from "./decorators.ts";
 import { importedName, tokenizeExpression } from "./expression.ts";
-import {
-  httpOperation,
-  httpPartType,
-  isContentType,
-  isHttpFile,
-  isVisible,
-  requestVisibility,
-  responseVisibility,
-  type Visibility,
-} from "./http.ts";
+import { httpPartType, isContentType, isHttpFile, isVisible, type Visibility } from "./http.ts";
 import {
   type DeclarationNode,
   declarationPath,
@@ -60,11 +55,21 @@ import {
   type Item,
   ModuleNames,
   type NamedType,
+  type NamespaceBlock,
   type OperationsNode,
   pascalCase,
   propertyKey,
   tsName,
 } from "./names.ts";
+import { operationMembers, protocolOf } from "./operation.ts";
+import {
+  externalMessage,
+  inlineOneof,
+  isInPackage,
+  isOneof,
+  jsonName,
+  LONG_INTEGERS,
+} from "./protobuf.ts";
 import { streamOf } from "./stream.ts";
 import { type Visibilities, visibilitiesOf } from "./visibility.ts";
 
@@ -120,8 +125,10 @@ interface ObjectShape {
   base?: Model;
 }
 
-/** Types as they are with one visibility. */
+/** Types as they are with one visibility, in one representation. */
 interface View {
+  /** Whether the types are messages in the JSON representation of Protobuf. */
+  isProtobuf: boolean;
   /** `undefined` for all properties, no matter their `@visibility`. */
   visibility: Visibility | undefined;
   /** Types being written out in place, to notice recursion. */
@@ -191,7 +198,9 @@ class Renderer {
   readonly #items: Item[];
   readonly #names: ModuleNames;
   readonly #visibilities: Visibilities;
-  readonly #views = new Map<Visibility | undefined, View>();
+  readonly #views = new Map<string, View>();
+  /** The variants that the properties of a message with an inline `oneof` are made from. */
+  readonly #oneofFields = new Map<ModelProperty, UnionVariant>();
   /** How types are written at the moment. */
   #view: View;
   /** Module-private aliases, in the order they are requested. */
@@ -231,28 +240,34 @@ class Renderer {
     });
     this.#names = new ModuleNames(this.#items);
     this.#visibilities = visibilitiesOf(program);
-    this.#view = this.#viewOf(undefined);
+    this.#view = this.#viewOf(undefined, false);
     this.#declareVariants(this.#items, []);
     // Before anything is written, because these names can hide others.
     this.#declareOperationAliases(this.#items, []);
     this.builder = new MappedCodeBuilder(this.#source, { positionEncoding: encoding });
   }
 
-  #viewOf(visibility: Visibility | undefined): View {
-    const view = this.#views.get(visibility) ?? {
+  #viewOf(visibility: Visibility | undefined, isProtobuf: boolean): View {
+    const key = `${visibility}/${isProtobuf}`;
+    const view = this.#views.get(key) ?? {
       expanding: new Set(),
       hidden: new Map(),
+      isProtobuf,
       recursive: new Map(),
       visibility,
     };
-    this.#views.set(visibility, view);
+    this.#views.set(key, view);
     return view;
   }
 
   /** Runs `write` with the properties that `visibility` leaves. */
-  #seenWith<T>(visibility: Visibility | undefined, write: () => T): T {
+  #seenWith<T>(
+    visibility: Visibility | undefined,
+    write: () => T,
+    isProtobuf = this.#view.isProtobuf,
+  ): T {
     const outer = this.#view;
-    this.#view = this.#viewOf(visibility);
+    this.#view = this.#viewOf(visibility, isProtobuf);
     try {
       return write();
     } finally {
@@ -411,9 +426,7 @@ class Renderer {
           const own = type.kind === "Interface" && this.#fileOf(operation) === this.#file;
           const id = (own && operation.node?.id) || item.id;
           const names = type.kind === "Interface" ? [item.id.sv, operation.name] : [item.id.sv];
-          const members = httpOperation(this.#program, operation)
-            ? ["method", "path", "input", "parsedInput", "output", "error"]
-            : ["input", "parsedInput"];
+          const members = operationMembers(protocolOf(this.#program, operation));
           const deprecated = this.#deprecation(operation) ?? this.#deprecation(type);
           return members.map((member) => ({
             deprecated,
@@ -443,14 +456,27 @@ class Renderer {
         this.builder.append(" {\n");
         this.#writeItems(item.items, [...scope, tsName(item.node.id.sv)]);
         this.builder.append(`${indent}}\n`);
-      } else if (isOperations(item)) {
-        this.#writeOperations(item, scope, indent);
-      } else if (item.kind === SyntaxKind.AliasStatement) {
-        this.#writeAlias(item, scope, indent);
       } else {
-        this.#writeDeclaration(item, scope, indent);
+        const write = () => this.#writeItem(item, scope, indent);
+        this.#seenWith(undefined, write, isInPackage(this.#namespaceOf(item)));
       }
     }
+  }
+
+  #writeItem(item: Exclude<Item, NamespaceBlock>, scope: string[], indent: string): void {
+    if (isOperations(item)) this.#writeOperations(item, scope, indent);
+    else if (item.kind === SyntaxKind.AliasStatement) this.#writeAlias(item, scope, indent);
+    else this.#writeDeclaration(item, scope, indent);
+  }
+
+  #namespaceOf(node: Node): Namespace | undefined {
+    let parent = node.parent;
+    while (parent && parent.kind !== SyntaxKind.NamespaceStatement) {
+      // A `namespace X;` at the top of a file is next to what is in it.
+      if (parent.kind === SyntaxKind.TypeSpecScript) parent = parent.inScopeNamespaces[0];
+      else parent = parent.parent;
+    }
+    return parent && (this.#program.checker.getTypeForNode(parent) as Namespace);
   }
 
   #writeDeclaration(node: DeclarationNode, scope: string[], indent: string): void {
@@ -458,7 +484,7 @@ class Renderer {
     this.#writeDoc(type, indent);
     const tsType = getTsType(this.#program, type);
     if (tsType?.from !== undefined) this.#checkLiterals(type, tsType);
-    if (type.kind === "Model" && !tsType && !elementType(type)) {
+    if (type.kind === "Model" && !tsType && !elementType(type) && !externalMessage(type)) {
       this.#writeObjectHead(node, indent);
       this.#writeObjectBody(type, scope, indent);
     } else {
@@ -497,7 +523,7 @@ class Renderer {
     for (const property of properties) {
       const isLeft = this.#isVisible(property);
       if (isLeft && !this.#visibilities.isAffected(this.#valueOf(property), visibility!)) continue;
-      const name = JSON.stringify(resolveEncodedName(this.#program, property, JSON_MIME_TYPE));
+      const name = JSON.stringify(this.#propertyName(property));
       omitted.push(name);
       if (!isLeft) continue;
       this.#key ??= this.#names.unique("K");
@@ -560,7 +586,7 @@ class Renderer {
   /** Writes the members of the type of `operation`, which is available as `path`. */
   #writeOperationBody(operation: Operation, path: string, scope: string[], indent: string): void {
     const { parameters } = operation;
-    const http = httpOperation(this.#program, operation);
+    const { http, input, kind, output } = protocolOf(this.#program, operation);
     const body = http?.parameters.body;
     if (body?.bodyKind === "file" && body.property) this.#fileBodies.add(body.property);
 
@@ -570,12 +596,19 @@ class Renderer {
       this.builder.append(`${indent}method: ${JSON.stringify(http.verb)};\n`);
       this.builder.append(`${indent}path: ${JSON.stringify(route)};\n`);
     }
-    this.#seenWith(http && requestVisibility(this.#program, http), () =>
-      this.#writeInput(parameters, path, scope, indent),
-    );
-    if (http) {
-      this.#seenWith(responseVisibility(), () => this.#writeResponses(http, scope, indent));
-    }
+    if (kind) this.builder.append(`${indent}kind: ${JSON.stringify(kind)};\n`);
+    this.#seenWith(input, () => this.#writeInput(parameters, path, scope, indent));
+    this.#seenWith(output, () => {
+      if (http) this.#writeResponses(http, scope, indent);
+      else this.#write(`${indent}output: ${this.#result(operation, scope)};\n`);
+    });
+  }
+
+  /** What `operation` returns, when that is not the body of a response. */
+  #result({ returnType }: Operation, scope: string[]): string {
+    if (!isVoidType(returnType)) return this.#text(returnType, scope);
+    // Protobuf has `google.protobuf.Empty` instead.
+    return this.#view.isProtobuf ? "{}" : "undefined";
   }
 
   #writeInput(parameters: Model, path: string, scope: string[], indent: string): void {
@@ -713,7 +746,7 @@ class Renderer {
       // What a type of `@tsType` contains is only known to TypeScript.
       if (!getTsType(this.#program, base) && !hasProperty(base, property.name)) continue;
       this.#inherited ??= this.#names.unique("Inherited");
-      const name = resolveEncodedName(this.#program, property, JSON_MIME_TYPE);
+      const name = this.#propertyName(property);
       // Not nested in the marks of the property type, which would put the error there.
       const own = unmarked(`{ ${propertyKey(name)}: ${this.#propertyText(property, [])} }`);
       const node = property.node?.kind === SyntaxKind.ModelProperty ? property.node.id : undefined;
@@ -733,7 +766,7 @@ class Renderer {
     required = false,
   ): void {
     for (const property of shape.properties) {
-      this.#writeDoc(property, indent);
+      this.#writeDoc(this.#oneofFields.get(property) ?? property, indent);
       this.builder.append(`${indent}${this.#propertyModifier}`);
       this.#writePropertyKey(property, model);
       this.#write(
@@ -769,9 +802,11 @@ class Renderer {
 
   #writePropertyKey(property: ModelProperty, model: Model): void {
     const key = this.#propertyKey(property);
-    const { node } = property;
+    // The field of a `oneof` has the node of its variant.
+    const node = property.node as Node | undefined;
     // A property that comes from another file has no position in this one.
-    if (node?.kind === SyntaxKind.ModelProperty && this.#fileOf(property) === this.#file) {
+    const hasId = node?.kind === SyntaxKind.ModelProperty || node?.kind === SyntaxKind.UnionVariant;
+    if (hasId && node.id && this.#fileOf(property) === this.#file) {
       this.#writeName(node.id, key);
     } else {
       const source = this.#sourceOf(property, model);
@@ -833,6 +868,8 @@ class Renderer {
     if (tsType) return this.#tsType(tsType);
     const part = httpPartType(this.#program, type);
     if (part) return this.#httpPart(part, scope);
+    const message = type.kind === "Model" && externalMessage(type);
+    if (message) return message;
     switch (type.kind) {
       case "Model":
       case "Union":
@@ -956,10 +993,8 @@ class Renderer {
         return new Map([[String(type.value), type]]);
       case "Number":
         return new Map([[type.valueAsString, type]]);
-      case "EnumMember": {
-        const value = resolveEncodedEnumMemberValue(this.#program, type, JSON_MIME_TYPE);
-        return new Map([[String(value), type]]);
-      }
+      case "EnumMember":
+        return new Map([[String(this.#memberValue(type)), type]]);
       case "Enum":
       case "Union": {
         const all = new Map<string, Type>();
@@ -997,8 +1032,8 @@ class Renderer {
   #alias(names: Map<Type, string>, type: Type, base: string, text: () => string): string {
     const name = this.#names.unique(base);
     names.set(type, name);
-    const { visibility } = this.#view;
-    this.#aliases.push({ name, text: () => this.#seenWith(visibility, text) });
+    const { isProtobuf, visibility } = this.#view;
+    this.#aliases.push({ name, text: () => this.#seenWith(visibility, text, isProtobuf) });
     return name;
   }
 
@@ -1031,14 +1066,40 @@ class Renderer {
     for (const { properties: own } of chain) {
       for (const [name, property] of own) properties.set(name, property);
     }
+    // `never` is how TypeSpec removes a property.
+    const visible = [...properties.values()].filter(
+      (property) => !isNeverType(property.type) && this.#isVisible(property),
+    );
     return {
-      // `never` is how TypeSpec removes a property.
-      properties: [...properties.values()].filter(
-        (property) => !isNeverType(property.type) && this.#isVisible(property),
-      ),
+      properties: this.#view.isProtobuf
+        ? visible.flatMap((property) => this.#fieldsOf(property))
+        : visible,
       ...(additional && { additional }),
       ...(base && { base }),
     };
+  }
+
+  /** The fields that a message has for `property`, which are several for an inline `oneof`. */
+  #fieldsOf(property: ModelProperty): ModelProperty[] {
+    return (
+      inlineOneof(property)?.map((variant) => this.#oneofField(variant, property)) ?? [property]
+    );
+  }
+
+  #oneofField(variant: UnionVariant, sourceProperty: ModelProperty): ModelProperty {
+    const { name, node, type } = variant;
+    const field = {
+      ...sourceProperty,
+      name: String(name),
+      node,
+      optional: true,
+      sourceProperty,
+      type,
+    };
+    // Only its own members are used, and none of what the compiler knows about the property.
+    const property = field as unknown as ModelProperty;
+    this.#oneofFields.set(property, variant);
+    return property;
   }
 
   /** An interface can only extend a name, not any other expression. */
@@ -1077,12 +1138,21 @@ class Renderer {
       }
       return unionOf(variants);
     }
-    return unionOf([...union.variants.values()].map(({ type }) => this.#text(type, scope)));
+    const variants = [...union.variants.values()];
+    if (this.#view.isProtobuf && isOneof(union)) {
+      const fields = variants.map(
+        ({ name, type }) =>
+          `${this.#propertyModifier}${propertyKey(jsonName(String(name)))}?: ${this.#text(type, scope)}`,
+      );
+      return `{ ${fields.join("; ")} }`;
+    }
+    return unionOf(variants.map(({ type }) => this.#text(type, scope)));
   }
 
   #scalar(scalar: Scalar, scope: string[]): string {
     const mapped = this.#mappedScalar(scalar);
     if (mapped) return this.#text(mapped, scope);
+    if (this.#view.isProtobuf && LONG_INTEGERS.has(closestBuiltIn(scalar).name)) return "string";
     for (let current: Scalar | undefined = scalar; current; current = current.baseScalar) {
       const encode = getEncode(this.#program, current);
       if (encode) return this.#text(encode.type, scope);
@@ -1108,12 +1178,23 @@ class Renderer {
     return unionOf([...type.members.values()].map((member) => this.#literal(member)));
   }
 
-  #literal(member: Type & { kind: "EnumMember" }): string {
-    return JSON.stringify(resolveEncodedEnumMemberValue(this.#program, member, JSON_MIME_TYPE));
+  #literal(member: EnumMember): string {
+    return JSON.stringify(this.#memberValue(member));
+  }
+
+  #memberValue(member: EnumMember): string | number {
+    // The value is only the number of the name in Protobuf.
+    if (this.#view.isProtobuf) return member.name;
+    return resolveEncodedEnumMemberValue(this.#program, member, JSON_MIME_TYPE);
+  }
+
+  #propertyName(property: ModelProperty): string {
+    if (this.#view.isProtobuf) return jsonName(property.name);
+    return resolveEncodedName(this.#program, property, JSON_MIME_TYPE);
   }
 
   #propertyKey(property: ModelProperty): string {
-    return propertyKey(resolveEncodedName(this.#program, property, JSON_MIME_TYPE));
+    return propertyKey(this.#propertyName(property));
   }
 
   #propertyText(property: ModelProperty, scope: string[]): string {
@@ -1207,6 +1288,13 @@ const operationPath = (
 
 const isBuiltIn = (scalar: Scalar): boolean =>
   scalar.namespace !== undefined && isStdNamespace(scalar.namespace);
+
+/** The built-in scalar that `scalar` is or extends. Built-in ones extend each other as well. */
+const closestBuiltIn = (scalar: Scalar): Scalar => {
+  let current = scalar;
+  while (current.baseScalar && !isBuiltIn(current)) current = current.baseScalar;
+  return current;
+};
 
 const indexerOf = (model: Model): Model["indexer"] => {
   for (let current: Model | undefined = model; current; current = current.baseModel) {

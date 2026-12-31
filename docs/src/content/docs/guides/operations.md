@@ -54,7 +54,8 @@ type with such a name, that type is kept and the member is the only way to get t
   with the names in lower case. The values have the type from TypeSpec, although a client receives strings.
 - Responses that are a stream also have `stream`, see [Streams](#streams).
 - A `null` in the return type, as in `Pet | null`, is a `body` with the status 200.
-- `method`, `path`, `output` and `error` only exist in programs that import `@typespec/http`.
+- `method`, `path` and `error` only exist in programs that import `@typespec/http`. Without it, `output`
+  is what the operation returns, as in `Pet[]`. See also [GraphQL](/guides/graphql/) and [gRPC](/guides/grpc/).
 - A `@body` that is a `File` of `@typespec/http` is a `Blob`.
 
 ## Visibility
