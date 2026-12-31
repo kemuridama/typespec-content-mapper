@@ -116,7 +116,7 @@ export interface RenderOptions {
 export interface RenderedFile {
   builder: MappedCodeBuilder;
   /** Converts an index in the `.tsp` text to the position encoding of the protocol. */
-  position(index: number): number;
+  position: (index: number) => number;
 }
 
 /** Renders the types declared in `file` as a TypeScript module. */
@@ -896,7 +896,7 @@ class Renderer {
    */
   #isExported(type: Type): boolean {
     if (!type.node || !isDeclaration(type.node.kind)) return false;
-    if (isTemplateDeclarationOrInstance(type as NamedType)) return false;
+    if (isTemplateDeclarationOrInstance(type)) return false;
     const { file } = getSourceLocation(type.node);
     return (
       normalizePath(file.path) === this.#file ||

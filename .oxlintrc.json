@@ -11,6 +11,7 @@
     "prefer-arrow-callback": "error",
     "sort-imports": ["error", { "ignoreCase": true, "ignoreDeclarationSort": true }],
     "sort-keys": ["error", "asc", { "caseSensitive": false, "natural": true }],
+    "typescript/no-unsafe-type-assertion": "off",
     "vitest/consistent-test-it": ["error", { "fn": "test" }],
     "vitest/no-duplicate-hooks": "error",
     "vitest/no-identical-title": "error",

@@ -71,7 +71,7 @@ const $tsType = (context: DecoratorContext, target: Type, type: string, from?: s
 /** The directory of the file where the decorator is written. */
 const directoryOf = (context: DecoratorContext): string => {
   const location = getSourceLocation(context.decoratorTarget);
-  return getDirectoryPath(normalizePath(location!.file.path));
+  return getDirectoryPath(normalizePath(location.file.path));
 };
 
 export const $decorators = { TypeScript: { tsType: $tsType } };
