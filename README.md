@@ -174,6 +174,18 @@ type with such a name, that type is kept and the member is the only way to get t
 - `method`, `path`, `output` and `error` only exist in programs that import `@typespec/http`.
 - A `@body` that is a `File` of `@typespec/http` is a `Blob`.
 
+The entry point also exports all operations of the program as `Operations`, no matter which file they
+are in. With it, you can check that an application implements every one of them:
+
+```ts
+import type { Operations } from "./api/main.tsp"; // { Groups: Groups; listPets: listPets }
+```
+
+- What is in a `namespace` block has a name such as `Operations["Admin.Users"]`. If files that start with
+  a `namespace X;` have the same name in them, both get their full name, such as `"X.Users"`.
+- Templates and operations of libraries are left out.
+- If the entry point declares something called `Operations` itself, it only exports that.
+
 ## Use your own TypeScript types
 
 `@tsType` replaces the type of a scalar, model, enum, union or property.

@@ -56,6 +56,10 @@ test("makes properties readonly", async () => {
     export type CreateParsedInput = create["parsedInput"];
     export type CreateOutput = create["output"];
     export type CreateError = create["error"];
+    /** All operations of the program. */
+    export interface Operations {
+      create: create;
+    }
     "
   `);
 });
@@ -100,6 +104,10 @@ test("makes arrays readonly", async () => {
     export type CreateParsedInput = create["parsedInput"];
     export type CreateOutput = create["output"];
     export type CreateError = create["error"];
+    /** All operations of the program. */
+    export interface Operations {
+      create: create;
+    }
     "
   `);
 });

@@ -30,12 +30,15 @@ interface Overlay {
 /** Result of compiling the whole TypeSpec program from its entry point. */
 export class Compilation {
   readonly program: Program;
+  /** The program's own path for the file that it starts at. */
+  readonly entrypoint: string | undefined;
   /** Files that can change the result, including those looked up but missing. */
   readonly watchedFiles: string[];
   readonly #lookups: ReadonlySet<string>;
 
-  constructor(program: Program, lookups: ReadonlySet<string>) {
+  constructor(program: Program, lookups: ReadonlySet<string>, entrypoint: string) {
     this.program = program;
+    this.entrypoint = this.locate(entrypoint);
     this.#lookups = lookups;
     this.watchedFiles = [
       ...new Set([...program.sourceFiles.keys(), ...program.jsSourceFiles.keys(), ...lookups]),
@@ -119,7 +122,7 @@ export const compileProject = async (
       return NodeHost.stat(path);
     },
   };
-  return new Compilation(await compile(host, entrypoint, { noEmit: true }), lookups);
+  return new Compilation(await compile(host, entrypoint, { noEmit: true }), lookups, entrypoint);
 };
 
 /** Resolves the `entrypoint` option, which defaults to `main.tsp` next to `tsconfig.json`. */

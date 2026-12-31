@@ -67,7 +67,7 @@ const nodeItems = (node: Node, isTypeAlias: (node: AliasStatementNode) => boolea
 };
 
 /** Where a declaration lives inside its generated module, such as `["Admin", "User"]`. */
-export const declarationPath = (node: DeclarationNode): string[] => {
+export const declarationPath = (node: DeclarationNode | OperationsNode): string[] => {
   const path = [tsName(node.id.sv)];
   for (let parent: Node | undefined = node.parent; parent; parent = parent.parent) {
     if (parent.kind === SyntaxKind.NamespaceStatement) path.unshift(tsName(parent.id.sv));

@@ -86,6 +86,10 @@ test("models", async () => {
     }
     export type ReadInput = read["input"];
     export type ReadParsedInput = read["parsedInput"];
+    /** All operations of the program. */
+    export interface Operations {
+      read: read;
+    }
     "
   `);
 });
@@ -274,6 +278,11 @@ test("aliases", async () => {
     export namespace Inner {
       export type Pet = Pet$2;
     }
+    /** All operations of the program. */
+    export interface Operations {
+      read: read;
+      Reads: Reads;
+    }
     type Anonymous = { children: Anonymous[] };
     type Pet$2 = Pet;
     import type { Pet as Pet$1 } from "./other.tsp";
@@ -353,6 +362,10 @@ test("namespace blocks become namespaces", async () => {
       }
       export type PingInput = ping["input"];
       export type PingParsedInput = ping["parsedInput"];
+    }
+    /** All operations of the program. */
+    export interface Operations {
+      "OnlyOps.ping": OnlyOps.ping;
     }
     type Pet$1 = Pet;
     "

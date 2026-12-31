@@ -58,6 +58,11 @@ test("declares models and operations as type aliases", async () => {
     };
     export type PetsRemoveInput = Pets["remove"]["input"];
     export type PetsRemoveParsedInput = Pets["remove"]["parsedInput"];
+    /** All operations of the program. */
+    export type Operations = {
+      read: read;
+      Pets: Pets;
+    };
     type Inherited<T, K> = { [P in keyof T & K]: T[P] };
     type Subset<A extends B, B> = A;
     type Check = Subset<{ name: "Rex" }, Inherited<Dog, "name">>;

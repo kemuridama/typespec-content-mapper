@@ -8,6 +8,7 @@ import {
   getEncode,
   getRelativePathFromDirectory,
   getSourceLocation,
+  getTypeName,
   type Interface,
   isErrorModel,
   isNeverType,
@@ -24,6 +25,7 @@ import {
   resolveEncodedEnumMemberValue,
   resolveEncodedName,
   type Scalar,
+  type SourceFile,
   type Type,
   type Union,
 } from "@typespec/compiler";
@@ -54,6 +56,9 @@ import {
 } from "./names.ts";
 
 const JSON_MIME_TYPE = "application/json";
+
+/** Name of the type with all operations of the program. */
+const OPERATIONS = "Operations";
 
 /** Built-in scalars, as they appear in JSON. Other built-in scalars derive from one of these. */
 const SCALARS = new Map([
@@ -125,14 +130,19 @@ export interface RenderedFile {
   position: (index: number) => number;
 }
 
-/** Renders the types declared in `file` as a TypeScript module. */
+/**
+ * Renders the types declared in `file` as a TypeScript module. The one of `entrypoint` also exports
+ * all operations of the program together.
+ */
 export const render = (
   program: Program,
   file: string,
   encoding: PositionEncoding,
   options: RenderOptions = {},
+  entrypoint?: string,
 ): RenderedFile => {
   const renderer = new Renderer(program, file, encoding, options);
+  if (file === entrypoint) renderer.addOperations();
   renderer.render();
   const text = renderer.builder.originalText;
   return {
@@ -161,6 +171,8 @@ class Renderer {
   readonly #recursive = new Map<Type, string>();
   /** Names of the aliases for exported types that a nested namespace hides. */
   readonly #hidden = new Map<Type, string>();
+  /** All operations of the program by name, when this module exports them together. */
+  readonly #allOperations = new Map<string, OperationsNode>();
   readonly #operationAliases = new Map<OperationsNode, OperationAlias[]>();
   /** Origins of the text between marks, by their number. */
   readonly #origins: Span[] = [];
@@ -194,8 +206,42 @@ class Renderer {
     this.builder = new MappedCodeBuilder(this.#source, { positionEncoding: encoding });
   }
 
+  /** Makes the module export the type `Operations`, unless it already has something of that name. */
+  addOperations(): void {
+    const all: { name: string; fullName: string; node: OperationsNode }[] = [];
+    const collect = (items: Item[], scope: string[]) => {
+      for (const item of items) {
+        if ("items" in item) {
+          collect(item.items, [...scope, item.node.id.sv]);
+        } else if (isOperations(item)) {
+          const type = this.#program.checker.getTypeForNode(item);
+          all.push({
+            fullName: getTypeName(type),
+            name: [...scope, item.id.sv].join("."),
+            node: item,
+          });
+        }
+      }
+    };
+    for (const script of this.#program.sourceFiles.values()) {
+      if (this.#isProjectFile(script.file))
+        collect(
+          fileItems(script, () => false),
+          [],
+        );
+    }
+    if (all.length === 0 || !this.#names.declare(OPERATIONS, [])) return;
+    const count = new Map<string, number>();
+    for (const { name } of all) count.set(name, (count.get(name) ?? 0) + 1);
+    for (const { name, fullName, node } of all) {
+      // Files can have the same names when each of them starts with a `namespace X;` of its own.
+      this.#allOperations.set(count.get(name) === 1 ? name : fullName, node);
+    }
+  }
+
   render(): void {
     this.#writeItems(this.#items, []);
+    this.#writeAllOperations();
     // Writing an alias can request more of them, which this loop also visits.
     for (const { name, text } of this.#aliases) {
       this.#write(`type ${name} = ${text()};\n`);
@@ -212,6 +258,20 @@ class Renderer {
     }
     this.#writeImports();
     this.builder.append("export {};\n");
+  }
+
+  #writeAllOperations(): void {
+    if (this.#allOperations.size === 0) return;
+    const isType = this.#declarationKind === "type";
+    this.builder.append("/** All operations of the program. */\n");
+    this.builder.append(`export ${this.#declarationKind} ${OPERATIONS}${isType ? " =" : ""} {\n`);
+    for (const [name, node] of this.#allOperations) {
+      const file = normalizePath(getSourceLocation(node).file.path);
+      this.builder.append(
+        `  ${propertyKey(name)}: ${this.#pathText(declarationPath(node), file, [])};\n`,
+      );
+    }
+    this.#writeObjectEnd("");
   }
 
   /** Appends generated text, turning the marks in it into mappings. */
@@ -888,16 +948,18 @@ class Renderer {
 
   #reference(type: NamedType, scope: string[]): string {
     const path = declarationPath(type.node as DeclarationNode);
-    const file = this.#fileOf(type)!;
-    if (file !== this.#file) {
-      const [root, ...rest] = path;
-      return [this.#names.import(this.#specifier(file), root!).local, ...rest].join(".");
-    }
     return (
-      this.#names.resolve(path, scope) ??
+      this.#pathText(path, this.#fileOf(type)!, scope) ??
       this.#hidden.get(type) ??
       this.#alias(this.#hidden, type, path.at(-1)!, () => path.join("."))
     );
+  }
+
+  /** How to write a declaration of `file`, or `undefined` when the namespace `scope` hides it. */
+  #pathText(path: string[], file: string, scope: string[]): string | undefined {
+    if (file === this.#file) return this.#names.resolve(path, scope);
+    const [root, ...rest] = path;
+    return [this.#names.import(this.#specifier(file), root!).local, ...rest].join(".");
   }
 
   #specifier(file: string): string {
@@ -912,7 +974,10 @@ class Renderer {
   #isExported(type: Type): boolean {
     if (!type.node || !isDeclaration(type.node.kind)) return false;
     if (isTemplateDeclarationOrInstance(type)) return false;
-    const { file } = getSourceLocation(type.node);
+    return this.#isProjectFile(getSourceLocation(type.node).file);
+  }
+
+  #isProjectFile(file: SourceFile): boolean {
     return (
       normalizePath(file.path) === this.#file ||
       this.#program.getSourceFileLocationContext(file).type === "project"

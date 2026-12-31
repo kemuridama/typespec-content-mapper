@@ -135,6 +135,7 @@ runContentMapper<Options, Project>({
       path,
       positionEncoding,
       renderOptions,
+      compilation.entrypoint,
     );
     const diagnostics = compilation
       .errors()
