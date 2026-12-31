@@ -35,7 +35,7 @@ import {
   type PositionEncoding,
   type SpanMapFeatures,
 } from "ts-content-mapper";
-import { SyntaxKind, type IdentifierNode, type Node } from "./ast.ts";
+import { SyntaxKind, type AliasStatementNode, type IdentifierNode, type Node } from "./ast.ts";
 import { getTsType, type TsType } from "./decorators.ts";
 import { importedName, tokenizeExpression } from "./expression.ts";
 import { httpOperation, httpPartType, isContentType, isHttpFile } from "./http.ts";
@@ -95,6 +95,15 @@ interface ObjectShape {
 export const DECLARATION_KINDS = ["interface", "type"] as const;
 export type DeclarationKind = (typeof DECLARATION_KINDS)[number];
 
+export interface RenderOptions {
+  /** Defaults to `interface`. */
+  declarationKind?: DeclarationKind;
+  /** Whether the properties of object types are `readonly`. */
+  readonlyProperties?: boolean;
+  /** Whether arrays and tuples are `readonly`. */
+  readonlyArrays?: boolean;
+}
+
 export interface RenderedFile {
   builder: MappedCodeBuilder;
   /** Converts an index in the `.tsp` text to the position encoding of the protocol. */
@@ -106,9 +115,9 @@ export function render(
   program: Program,
   file: string,
   encoding: PositionEncoding,
-  declarationKind: DeclarationKind = "interface",
+  options: RenderOptions = {},
 ): RenderedFile {
-  const renderer = new Renderer(program, file, encoding, declarationKind);
+  const renderer = new Renderer(program, file, encoding, options);
   renderer.render();
   const text = renderer.builder.originalText;
   return {
@@ -123,6 +132,9 @@ class Renderer {
   readonly #file: string;
   readonly #source: string;
   readonly #declarationKind: DeclarationKind;
+  /** Written in front of each property and each array, either `readonly ` or nothing. */
+  readonly #propertyModifier: string;
+  readonly #arrayModifier: string;
   readonly #items: Item[];
   readonly #names: ModuleNames;
   /** Types being written out in place, to notice recursion. */
@@ -145,18 +157,19 @@ class Renderer {
   /** How to write the global classes that are used, by their name. */
   readonly #globals = new Map<string, string>();
 
-  constructor(
-    program: Program,
-    file: string,
-    encoding: PositionEncoding,
-    declarationKind: DeclarationKind,
-  ) {
+  constructor(program: Program, file: string, encoding: PositionEncoding, options: RenderOptions) {
     const script = program.sourceFiles.get(file)!;
     this.#program = program;
     this.#file = file;
-    this.#declarationKind = declarationKind;
+    this.#declarationKind = options.declarationKind ?? "interface";
+    this.#propertyModifier = options.readonlyProperties ? "readonly " : "";
+    this.#arrayModifier = options.readonlyArrays ? "readonly " : "";
     this.#source = script.file.text;
-    this.#items = fileItems(script);
+    this.#items = fileItems(script, (node) => {
+      const { kind } = program.checker.getTypeForNode(node);
+      // Operations are not a type that something else could have.
+      return kind !== "Operation" && kind !== "Interface" && kind !== "Namespace";
+    });
     this.#names = new ModuleNames(this.#items);
     this.builder = new MappedCodeBuilder(this.#source, { positionEncoding: encoding });
   }
@@ -248,6 +261,8 @@ class Renderer {
         item.kind === SyntaxKind.InterfaceStatement
       ) {
         this.#writeOperations(item, scope, indent);
+      } else if (item.kind === SyntaxKind.AliasStatement) {
+        this.#writeAlias(item, scope, indent);
       } else {
         this.#writeDeclaration(item, scope, indent);
       }
@@ -356,8 +371,11 @@ class Renderer {
       if (success) success.body = unionOf([success.body, "null"]);
       else output.push({ status: 200, body: "null" });
     }
+    const readonly = this.#propertyModifier;
     const text = (all: typeof output) =>
-      unionOf(all.map(({ status, body }) => `{ status: ${status}; body: ${body} }`));
+      unionOf(
+        all.map(({ status, body }) => `{ ${readonly}status: ${status}; ${readonly}body: ${body} }`),
+      );
     this.#write(`${indent}output: ${text(output)};\n`);
     this.#write(`${indent}error: ${text(error)};\n`);
   }
@@ -423,13 +441,24 @@ class Renderer {
   ): void {
     for (const property of shape.properties) {
       this.#writeDoc(property, indent);
-      this.builder.append(indent);
+      this.builder.append(`${indent}${this.#propertyModifier}`);
       this.#writePropertyKey(property, model);
       this.#write(
         `${property.optional && !required ? "?" : ""}: ${this.#propertyText(property, scope)};\n`,
       );
     }
     if (shape.additional) this.#write(`${indent}${this.#indexSignature(shape, scope)};\n`);
+  }
+
+  /** An `alias` only exists as a name: other types refer to what it stands for. */
+  #writeAlias(node: AliasStatementNode, scope: string[], indent: string): void {
+    const type = this.#program.checker.getTypeForNode(node);
+    // The compiler only knows the documentation of the type that the alias stands for.
+    const docs = node.docs?.flatMap(({ content }) => content.map(({ text }) => text));
+    this.#writeDocText(docs?.join("\n"), indent);
+    this.builder.append(`${indent}export type `);
+    this.#writeName(node.id, tsName(node.id.sv), TYPE_NAME_FEATURES);
+    this.#write(` = ${this.#text(type, scope)};\n`);
   }
 
   #writeName(
@@ -474,7 +503,11 @@ class Renderer {
   }
 
   #writeDoc(type: Type, indent: string): void {
-    const doc = getDoc(this.#program, type)?.trim().replaceAll("*/", "*\\/");
+    this.#writeDocText(getDoc(this.#program, type), indent);
+  }
+
+  #writeDocText(text: string | undefined, indent: string): void {
+    const doc = text?.trim().replaceAll("*/", "*\\/");
     if (!doc) return;
     const lines = doc.split(/\r?\n/);
     this.builder.append(
@@ -511,7 +544,7 @@ class Renderer {
       case "UnionVariant":
         return this.#text(type.type, scope);
       case "Tuple":
-        return `[${type.values.map((value) => this.#text(value, scope)).join(", ")}]`;
+        return `${this.#arrayModifier}[${type.values.map((value) => this.#text(value, scope)).join(", ")}]`;
       case "String":
       case "Boolean":
         return JSON.stringify(type.value);
@@ -665,11 +698,11 @@ class Renderer {
 
   #model(model: Model, scope: string[]): string {
     const element = elementType(model);
-    if (element) return arrayOf(this.#text(element, scope));
+    if (element) return `${this.#arrayModifier}${arrayOf(this.#text(element, scope))}`;
     const shape = this.#objectShape(model, false);
     const members = shape.properties.map(
       (property) =>
-        `${this.#propertyKey(property)}${property.optional ? "?" : ""}: ${this.#propertyText(property, scope)}`,
+        `${this.#propertyModifier}${this.#propertyKey(property)}${property.optional ? "?" : ""}: ${this.#propertyText(property, scope)}`,
     );
     if (shape.additional) members.push(this.#indexSignature(shape, scope));
     const text = members.length > 0 ? `{ ${members.join("; ")} }` : "{}";
@@ -716,15 +749,16 @@ class Renderer {
       values.add(this.#propertyText(property, scope));
       if (property.optional) values.add("undefined");
     }
-    return `[key: string]: ${values.has("unknown") ? "unknown" : [...values].join(" | ")}`;
+    return `${this.#propertyModifier}[key: string]: ${values.has("unknown") ? "unknown" : [...values].join(" | ")}`;
   }
 
   #union(union: Union, scope: string[]): string {
     const [discriminated] = getDiscriminatedUnion(this.#program, union);
     if (discriminated?.options.envelope === "object") {
       const { discriminatorPropertyName, envelopePropertyName } = discriminated.options;
+      const readonly = this.#propertyModifier;
       const envelope = (kind: string, value: Type) =>
-        `{ ${propertyKey(discriminatorPropertyName)}: ${kind}; ${propertyKey(envelopePropertyName)}: ${this.#text(value, scope)} }`;
+        `{ ${readonly}${propertyKey(discriminatorPropertyName)}: ${kind}; ${readonly}${propertyKey(envelopePropertyName)}: ${this.#text(value, scope)} }`;
       const variants = [...discriminated.variants].map(([kind, value]) =>
         envelope(JSON.stringify(kind), value),
       );

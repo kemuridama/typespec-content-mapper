@@ -66,7 +66,7 @@ Types describe the JSON representation of your API, so you can use them for the 
 | `T[]`, `Record<T>`                             | `T[]`, `{ [key: string]: T }`                            |
 | `enum`, `union`                                | a union type                                             |
 | `@discriminated union`                         | a union of `{ kind, value }` envelopes, or as configured |
-| `scalar`                                       | a type alias                                             |
+| `scalar`, `alias`                              | a type alias                                             |
 | numeric types, including `int64` and `decimal` | `number`                                                 |
 | dates, times, `duration`, `bytes`, `url`       | `string`                                                 |
 | a template instance, such as `Page<Pet>`       | written out in place                                     |
@@ -79,7 +79,8 @@ Types describe the JSON representation of your API, so you can use them for the 
 - `@encode` and `@encodedName("application/json", …)` are applied.
 - Each `.tsp` file exports the types that it declares. A `namespace X;` at the top of a file is not
   part of the names.
-- Templates and `alias` are not exported.
+- Templates are not exported, and neither is an `alias` of an operation, an interface or a namespace.
+- Where an `alias` is used, the type that it stands for is written instead of its name.
 - Types of libraries such as `@typespec/http` are written out where they are used.
 - `@visibility` is ignored: all properties are included.
 
@@ -104,6 +105,25 @@ export type Dog = Pet & { barks: boolean }; // "type"
 
 Unlike an `interface`, a type alias can be passed to a parameter such as `Record<string, unknown>`.
 In both cases, a property that does not fit the one that it overrides is an error.
+
+### Read-only types
+
+Two options add `readonly`. They are independent of each other, and both are off by default:
+
+```jsonc
+"options": { "entrypoint": "src/api/main.tsp", "readonlyProperties": true, "readonlyArrays": true }
+```
+
+```ts
+// model Pet { name: string; tags: string[]; }
+export interface Pet {
+  readonly name: string; // "readonlyProperties"
+  readonly tags: readonly string[]; // the second one is "readonlyArrays"
+}
+```
+
+`readonlyProperties` also applies to the input and output of operations, and `readonlyArrays` to
+tuples. Types that you set with `@tsType` stay as they are.
 
 ### Operations
 
@@ -161,6 +181,21 @@ With a second argument, the first name in the type is imported from that module.
 
 **This only changes the type, not the value.** With the last line above, the result of `fetch` still
 contains strings until you convert them to `Date` yourself.
+
+### Branded types
+
+A template saves you from repeating the decorator for every branded type:
+
+```typespec
+@tsType("Brand<string, '${Name}'>", "../lib/brand.ts")
+scalar Branded<Name extends valueof string> extends string;
+
+scalar PetId extends Branded<"PetId">; // export type PetId = Brand<string, 'PetId'>
+scalar UserId extends Branded<"UserId">;
+```
+
+An `alias` works too, but it cannot have decorators such as `@format`, and its name is not used in
+the types that refer to it.
 
 ### Constants
 
