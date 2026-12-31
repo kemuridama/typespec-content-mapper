@@ -1,6 +1,7 @@
 import { type ModelProperty, navigateType, type Program, type Type } from "@typespec/compiler";
 import type { HttpPayloadBody } from "@typespec/http";
 import { getTsType } from "./decorators.ts";
+import { optional } from "./optional.ts";
 
 const EVENT_STREAM = "text/event-stream";
 
@@ -14,15 +15,9 @@ export interface StreamEvent {
 /** What a stream consists of: server-sent events, or values that are all of the same type. */
 export type Stream = { events: StreamEvent[] } | { item: Type };
 
-const load = async <Module>(module: Promise<Module>): Promise<Module | undefined> =>
-  module.catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ERR_MODULE_NOT_FOUND") return undefined;
-    throw error;
-  });
-
 // Both are only there when the project uses them.
-const streams = await load(import("@typespec/streams"));
-const events = await load(import("@typespec/events"));
+const streams = await optional(import("@typespec/streams"));
+const events = await optional(import("@typespec/events"));
 
 /** What `body` streams, or `undefined` when it is not a stream. */
 export const streamOf = (program: Program, body: HttpPayloadBody): Stream | undefined => {

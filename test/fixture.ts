@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { onTestFinished } from "vitest";
+import { mkdirSync, symlinkSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { createDirectory, writeFiles } from "./files.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const tsc = join(root, "node_modules/typescript/bin/tsc");
@@ -15,16 +15,8 @@ export interface Fixture {
 
 /** Creates a project that uses this package, as built in `dist`, through `tsconfig.json`. */
 export const createFixture = (files: Record<string, string>): Fixture => {
-  mkdirSync(join(root, "test/.tmp"), { recursive: true });
-  const dir = mkdtempSync(join(root, "test/.tmp/project-"));
-  onTestFinished(() => rmSync(dir, { force: true, recursive: true }));
-
-  const write = (changed: Record<string, string>) => {
-    for (const [name, text] of Object.entries(changed)) {
-      mkdirSync(dirname(join(dir, name)), { recursive: true });
-      writeFileSync(join(dir, name), text);
-    }
-  };
+  const dir = createDirectory("project-");
+  const write = (changed: Record<string, string>) => writeFiles(dir, changed);
   mkdirSync(join(dir, "node_modules"));
   symlinkSync(root, join(dir, "node_modules/typespec-content-mapper"), "junction");
   write({

@@ -1,14 +1,13 @@
 import {
   getDiscriminator,
-  getSourceLocation,
   isTemplateDeclaration,
   isTemplateInstance,
   type Model,
-  normalizePath,
   type Program,
   type Type,
 } from "@typespec/compiler";
 import { getTsType } from "./decorators.ts";
+import { filePathOf } from "./location.ts";
 import { type DeclarationNode, declarationPath, declaredPaths, tsName } from "./names.ts";
 
 /**
@@ -35,7 +34,7 @@ export const discriminatedModels = (program: Program, type: Type): Model[] | und
 
 /** The name for the properties of a model that is a union, which the models in it extend. */
 export const baseNameOf = (program: Program, node: DeclarationNode): string => {
-  const declared = declaredPaths(program, normalizePath(getSourceLocation(node).file.path));
+  const declared = declaredPaths(program, filePathOf(node));
   const scope = declarationPath(node).slice(0, -1);
   let name = tsName(`${node.id.sv}Base`);
   // A type that is declared in the `.tsp` file keeps its name.

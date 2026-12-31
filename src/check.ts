@@ -13,6 +13,7 @@ import {
 import type { API, ParsedCommandLine } from "typescript/async";
 import type { TsType } from "./decorators.ts";
 import { importedName } from "./expression.ts";
+import { isProjectFile } from "./location.ts";
 
 /** A problem that TypeScript has with the arguments of a `@tsType`. */
 export interface TsTypeProblem {
@@ -140,7 +141,7 @@ const runProbes = async (
 /** The directory of the file that the program starts at. */
 const projectDirectory = (program: Program): string | undefined => {
   for (const [path, script] of program.sourceFiles) {
-    if (program.getSourceFileLocationContext(script.file).type === "project") {
+    if (isProjectFile(program, script.file)) {
       return getDirectoryPath(path);
     }
   }
