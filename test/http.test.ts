@@ -99,17 +99,17 @@ test("@tsType replaces the type of a file", async () => {
 
 test("wrong values for the parts of a form are errors", async () => {
   const project = createFixture({
-    "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp" }, { lib: ["es2024", "dom"] }),
-    "src/main.tsp": `
-      import "@typespec/http";
-      using Http;
-      model Upload { image: HttpPart<File>; caption: HttpPart<string>; }
-    `,
     "src/index.ts": `
       import type { Upload } from "./main.tsp";
       export const right: Upload = { image: new File([], "a.png"), caption: "" };
       export const wrong: Upload = { image: 1, caption: false };
     `,
+    "src/main.tsp": `
+      import "@typespec/http";
+      using Http;
+      model Upload { image: HttpPart<File>; caption: HttpPart<string>; }
+    `,
+    "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp" }, { lib: ["es2024", "dom"] }),
   });
   const output = await project.tsc();
   expect(output.match(/error TS\d+/g)).toEqual(["error TS2322", "error TS2322"]);

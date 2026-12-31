@@ -4,14 +4,14 @@ import { expect, test } from "vitest";
 import { createFixture, tsconfig } from "./fixture.ts";
 
 const files = {
-  "src/main.tsp": `import "./common.tsp"; import "./pet.tsp";`,
   "src/common.tsp": `namespace Shop; model Timestamps { createdAt: utcDateTime; }`,
-  // Relies on main.tsp to load common.tsp.
-  "src/pet.tsp": `namespace Shop; model Pet { name: string; ...Timestamps; }`,
   "src/index.ts": `
     import type { Pet } from "./pet.tsp";
     export const createdAt = (pet: Pet): string => pet.createdAt;
   `,
+  "src/main.tsp": `import "./common.tsp"; import "./pet.tsp";`,
+  // Relies on main.tsp to load common.tsp.
+  "src/pet.tsp": `namespace Shop; model Pet { name: string; ...Timestamps; }`,
 };
 
 test("checks TypeScript against the imported types", async () => {
@@ -63,8 +63,8 @@ test("reports a TypeSpec error at its position", async () => {
 test("reports a TypeSpec error in a file that TypeScript does not load", async () => {
   const project = createFixture({
     ...files,
-    "tsconfig.json": tsconfig({ entrypoint: "api/main.tsp" }),
     "api/main.tsp": `import "../src/main.tsp"; model Broken { a: int33; }`,
+    "tsconfig.json": tsconfig({ entrypoint: "api/main.tsp" }),
   });
   expect(await project.tsc()).toMatch(
     /^tsconfig\.json.*error tsp4: .*'api\/main\.tsp': invalid-ref/,
@@ -81,8 +81,8 @@ test("reports a file that the entry point does not reach", async () => {
 test("uses main.tsp next to tsconfig.json by default", async () => {
   const project = createFixture({
     ...files,
-    "tsconfig.json": tsconfig(undefined),
     "main.tsp": `import "./src/main.tsp";`,
+    "tsconfig.json": tsconfig(undefined),
   });
   expect(await project.tsc()).toBe("");
 });
@@ -119,11 +119,11 @@ test("emits declaration files", async () => {
 export const bad: number = createdAt({ name: "", createdAt: "" });`,
     "consumer/tsconfig.json": JSON.stringify({
       compilerOptions: {
-        strict: true,
         module: "nodenext",
-        types: [],
         noEmit: true,
         skipLibCheck: false,
+        strict: true,
+        types: [],
       },
     }),
   });
@@ -134,7 +134,15 @@ export const bad: number = createdAt({ name: "", createdAt: "" });`,
 
 test("generated modules are valid TypeScript", async () => {
   const project = createFixture({
-    "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp" }, { declaration: true }),
+    "src/index.ts": `
+      import type { Closed, Either, Forest, Open, Pet, delete_ } from "./main.tsp";
+      export const names = (pet: Pet): string => pet.x.outer.y.outer.other.name;
+      export const leaf = (forest: Forest) => forest.trees[0]!.children[0]!.value.length;
+      export const open: Open = { id: "", count: 1, flag: true, more: "x" };
+      export const closed: Closed = { id: "", count: 1 };
+      export const narrow = (either: Either) => (either.kind === "a" ? either.a : either.b);
+      export const type = (value: delete_) => value["content-type"];
+    `,
     "src/main.tsp": `
       import "./other.tsp";
       namespace Shop;
@@ -155,15 +163,7 @@ test("generated modules are valid TypeScript", async () => {
       union Either { A, B }
     `,
     "src/other.tsp": `namespace Other; model Pet { name: string; }`,
-    "src/index.ts": `
-      import type { Closed, Either, Forest, Open, Pet, delete_ } from "./main.tsp";
-      export const names = (pet: Pet): string => pet.x.outer.y.outer.other.name;
-      export const leaf = (forest: Forest) => forest.trees[0]!.children[0]!.value.length;
-      export const open: Open = { id: "", count: 1, flag: true, more: "x" };
-      export const closed: Closed = { id: "", count: 1 };
-      export const narrow = (either: Either) => (either.kind === "a" ? either.a : either.b);
-      export const type = (value: delete_) => value["content-type"];
-    `,
+    "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp" }, { declaration: true }),
   });
   expect(await project.tsc()).toBe("");
 });

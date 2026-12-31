@@ -1,6 +1,6 @@
 import { getDirectoryPath, getRelativePathFromDirectory, normalizePath } from "@typespec/compiler";
-import { runContentMapper, type ContentMapperDiagnostic } from "ts-content-mapper";
-import { compileProject, resolveEntrypoint, type Compilation } from "./project.ts";
+import { type ContentMapperDiagnostic, runContentMapper } from "ts-content-mapper";
+import { type Compilation, compileProject, resolveEntrypoint } from "./project.ts";
 import { DECLARATION_KINDS, render, type RenderOptions } from "./render.ts";
 
 interface Options extends RenderOptions {
@@ -15,12 +15,27 @@ interface Project {
 }
 
 const DiagnosticCode = {
+  Entrypoint: 3,
+  InvalidOption: 5,
+  Program: 4,
   TypeSpec: 1,
   Unreachable: 2,
-  Entrypoint: 3,
-  Program: 4,
-  InvalidOption: 5,
 } as const;
+
+const invalidOption = (
+  options: Required<RenderOptions>,
+): { name: string; error: string } | undefined => {
+  if (!DECLARATION_KINDS.includes(options.declarationKind)) {
+    const kinds = DECLARATION_KINDS.map((kind) => `'${kind}'`).join(" or ");
+    return { error: `'declarationKind' must be ${kinds}.`, name: "declarationKind" };
+  }
+  for (const name of ["readonlyProperties", "readonlyArrays"] as const) {
+    if (typeof options[name] !== "boolean") {
+      return { error: `'${name}' must be true or false.`, name };
+    }
+  }
+  return undefined;
+};
 
 // stdout carries the protocol, so nothing that runs in this process may print to it.
 console.log = console.info = console.debug = console.error;
@@ -34,49 +49,49 @@ runContentMapper<Options, Project>({
       readonlyProperties = false,
       readonlyArrays = false,
     } = options ?? {};
-    const renderOptions = { declarationKind, readonlyProperties, readonlyArrays };
+    const renderOptions = { declarationKind, readonlyArrays, readonlyProperties };
     const invalid = invalidOption(renderOptions);
     if (invalid) {
       return {
-        project: { renderOptions: {} },
         configIdentity: `error:${invalid.error}`,
         optionDiagnostics: [
           {
-            path: [invalid.name],
-            messageText: invalid.error,
             code: DiagnosticCode.InvalidOption,
+            messageText: invalid.error,
+            path: [invalid.name],
           },
         ],
+        project: { renderOptions: {} },
       };
     }
     const entrypoint = resolveEntrypoint(configFileName, options?.entrypoint);
     if ("error" in entrypoint) {
       return {
-        project: { renderOptions },
         configIdentity: `error:${entrypoint.error}`,
         optionDiagnostics: [
           {
-            path: options?.entrypoint === undefined ? [] : ["entrypoint"],
-            messageText: entrypoint.error,
             code: DiagnosticCode.Entrypoint,
+            messageText: entrypoint.error,
+            path: options?.entrypoint === undefined ? [] : ["entrypoint"],
           },
         ],
+        project: { renderOptions },
       };
     }
     const compilation = await compileProject(entrypoint.path);
     const baseDir = getDirectoryPath(normalizePath(configFileName));
     const [error] = compilation.errors();
     return {
-      project: { renderOptions, entrypoint: entrypoint.path, compilation },
       configIdentity: `${JSON.stringify(renderOptions)}:${compilation.identity(baseDir)}`,
+      project: { compilation, entrypoint: entrypoint.path, renderOptions },
       watchedFiles: compilation.watchedFiles,
       // Each error is reported in its own file too, but only if TypeScript loads that file.
       ...(error && {
         optionDiagnostics: [
           {
-            path: [],
-            messageText: `The TypeSpec program has errors, starting in '${getRelativePathFromDirectory(baseDir, error.file, false)}': ${error.message}`,
             code: DiagnosticCode.Program,
+            messageText: `The TypeSpec program has errors, starting in '${getRelativePathFromDirectory(baseDir, error.file, false)}': ${error.message}`,
+            path: [],
           },
         ],
       }),
@@ -87,7 +102,7 @@ runContentMapper<Options, Project>({
     const { renderOptions, entrypoint } = project;
     let { compilation } = project;
     // A problem with the options is already reported on tsconfig.json.
-    if (!entrypoint || !compilation) return { text: "export {};\n", extension: ".ts" };
+    if (!entrypoint || !compilation) return { extension: ".ts", text: "export {};\n" };
 
     let path = compilation.locate(fileName);
     if (path === undefined || compilation.textOf(path) !== content) {
@@ -97,16 +112,16 @@ runContentMapper<Options, Project>({
     }
     if (path === undefined) {
       return {
-        text: "export {};\n",
-        extension: ".ts",
         diagnostics: [
           {
+            code: DiagnosticCode.Unreachable,
+            length: 0,
             messageText: `This file is not part of the TypeSpec program. Import it from the entry point '${entrypoint}'.`,
             start: 0,
-            length: 0,
-            code: DiagnosticCode.Unreachable,
           },
         ],
+        extension: ".ts",
+        text: "export {};\n",
       };
     }
 
@@ -120,26 +135,11 @@ runContentMapper<Options, Project>({
       .errors()
       .filter((error) => error.file === path)
       .map((error): ContentMapperDiagnostic => ({
+        code: DiagnosticCode.TypeSpec,
+        length: position(error.end) - position(error.pos),
         messageText: error.message,
         start: position(error.pos),
-        length: position(error.end) - position(error.pos),
-        code: DiagnosticCode.TypeSpec,
       }));
     return { ...builder.build(".ts"), diagnostics };
   },
 });
-
-function invalidOption(
-  options: Required<RenderOptions>,
-): { name: string; error: string } | undefined {
-  if (!DECLARATION_KINDS.includes(options.declarationKind)) {
-    const kinds = DECLARATION_KINDS.map((kind) => `'${kind}'`).join(" or ");
-    return { name: "declarationKind", error: `'declarationKind' must be ${kinds}.` };
-  }
-  for (const name of ["readonlyProperties", "readonlyArrays"] as const) {
-    if (typeof options[name] !== "boolean") {
-      return { name, error: `'${name}' must be true or false.` };
-    }
-  }
-  return undefined;
-}

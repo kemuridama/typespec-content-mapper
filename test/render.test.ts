@@ -361,9 +361,9 @@ test("namespace blocks become namespaces", async () => {
 
 test("references to other files are imported without name clashes", async () => {
   const files = {
-    "main.tsp": `import "./a/pet.tsp"; import "./b/pet.tsp"; import "./user.tsp";`,
     "a/pet.tsp": `namespace A; model Pet {} enum Color { red, blue }`,
     "b/pet.tsp": `namespace B; model Pet {} namespace Inner { model Deep {} }`,
+    "main.tsp": `import "./a/pet.tsp"; import "./b/pet.tsp"; import "./user.tsp";`,
     "user.tsp": `namespace C; model Pet { a: A.Pet; b: B.Pet; deep: B.Inner.Deep; red: A.Color.red; }`,
   };
   expect(await renderFiles(files, "user.tsp")).toMatchInlineSnapshot(`
@@ -412,7 +412,6 @@ test("library types are expanded in place", async () => {
 
 test("@tsType", async () => {
   const files = {
-    "main.tsp": `import "../../../lib/main.tsp"; import "./api/user.tsp"; import "./api/shared.tsp";`,
     "api/shared.tsp": `
       @TypeScript.tsType("Kind", "../lib/kind.ts") enum Kind { A: "a", B: "b" }
       model Base { @TypeScript.tsType("default", "pkg") value: string; }
@@ -427,6 +426,7 @@ test("@tsType", async () => {
         @tsType("(a: Date) => void") handler?: string;
       }
     `,
+    "main.tsp": `import "../../../lib/main.tsp"; import "./api/user.tsp"; import "./api/shared.tsp";`,
   };
   expect(await renderFiles(files, "api/user.tsp")).toMatchInlineSnapshot(`
     "export type Kind = Kind$1["x"] | Kind$1;

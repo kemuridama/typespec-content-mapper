@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { createFixture, tsconfig } from "./fixture.ts";
 import { renderFiles } from "./render.ts";
 
-const options = { entrypoint: "src/main.tsp", declarationKind: "type" };
+const options = { declarationKind: "type", entrypoint: "src/main.tsp" };
 
 test("declares models and operations as type aliases", async () => {
   const text = `
@@ -67,7 +67,17 @@ test("declares models and operations as type aliases", async () => {
 
 test("type aliases are valid TypeScript", async () => {
   const project = createFixture({
-    "tsconfig.json": tsconfig(options, { declaration: true, noUnusedLocals: true }),
+    "src/index.ts": `
+      import type { Admin, Dog, Either, Event, Inherited, Pets } from "./main.tsp";
+      export const record = (dog: Dog): Record<string, unknown> => dog;
+      export const values = (dog: Dog): [string, number, "x"] => [dog.name, dog.count, dog["a-b"]];
+      export const narrow = (either: Either) => (either.kind === "a" ? either.a : either.b);
+      export const barks = (pet: Admin.Pet): true => pet.barks;
+      export const time = (event: Event): number => event.getTime() + event.title.length;
+      export const id = (value: Inherited): "fixed" => value.id;
+      export const limit = (parsed: Pets["create"]["parsedInput"]): number => parsed.limit;
+      export const created = (output: Pets["create"]["output"]): Dog => output.body;
+    `,
     "src/main.tsp": `
       import "./other.tsp"; import "typespec-content-mapper"; import "@typespec/http";
       using TypeScript; using Http;
@@ -84,17 +94,7 @@ test("type aliases are valid TypeScript", async () => {
       interface Pets { @post create(@query limit?: int32 = 20, @body pet: Pet): Dog; }
     `,
     "src/other.tsp": `namespace Other; model Base { id: string; }`,
-    "src/index.ts": `
-      import type { Admin, Dog, Either, Event, Inherited, Pets } from "./main.tsp";
-      export const record = (dog: Dog): Record<string, unknown> => dog;
-      export const values = (dog: Dog): [string, number, "x"] => [dog.name, dog.count, dog["a-b"]];
-      export const narrow = (either: Either) => (either.kind === "a" ? either.a : either.b);
-      export const barks = (pet: Admin.Pet): true => pet.barks;
-      export const time = (event: Event): number => event.getTime() + event.title.length;
-      export const id = (value: Inherited): "fixed" => value.id;
-      export const limit = (parsed: Pets["create"]["parsedInput"]): number => parsed.limit;
-      export const created = (output: Pets["create"]["output"]): Dog => output.body;
-    `,
+    "tsconfig.json": tsconfig(options, { declaration: true, noUnusedLocals: true }),
   });
   expect(await project.tsc()).toBe("");
 });
@@ -103,11 +103,11 @@ test.for(["interface", "type"])(
   "reports an override that does not fit with %s",
   async (declarationKind) => {
     const project = createFixture({
-      "tsconfig.json": tsconfig({ ...options, declarationKind }),
+      "src/index.ts": `export type { Child } from "./main.tsp";`,
       "src/main.tsp": `import "typespec-content-mapper"; using TypeScript;
 model Base { at: string; }
 model Child extends Base { @tsType("Date") at: string; }`,
-      "src/index.ts": `export type { Child } from "./main.tsp";`,
+      "tsconfig.json": tsconfig({ ...options, declarationKind }),
     });
     expect(await project.tsc()).toMatch(
       declarationKind === "type"
@@ -119,11 +119,11 @@ model Child extends Base { @tsType("Date") at: string; }`,
 
 test("tsc -b notices a change of the option", async () => {
   const project = createFixture({
-    "src/main.tsp": `model Pet { name: string; }`,
     "src/index.ts": `
       import type { Pet } from "./main.tsp";
       export const record = (pet: Pet): Record<string, unknown> => pet;
     `,
+    "src/main.tsp": `model Pet { name: string; }`,
   });
   expect(await project.tsc("-b")).toContain("Index signature for type 'string' is missing");
   project.write({ "tsconfig.json": tsconfig(options) });
@@ -132,9 +132,9 @@ test("tsc -b notices a change of the option", async () => {
 
 test("reports a wrong value on tsconfig.json", async () => {
   const project = createFixture({
-    "tsconfig.json": tsconfig({ ...options, declarationKind: "class" }),
-    "src/main.tsp": `model Pet { name: string; }`,
     "src/index.ts": `export {};`,
+    "src/main.tsp": `model Pet { name: string; }`,
+    "tsconfig.json": tsconfig({ ...options, declarationKind: "class" }),
   });
   expect(await project.tsc()).toMatch(
     /^tsconfig\.json\(1,\d+\): error tsp5: 'declarationKind' must be 'interface' or 'type'\./,

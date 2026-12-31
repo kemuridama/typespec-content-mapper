@@ -3,10 +3,6 @@ import { createFixture } from "./fixture.ts";
 import { LanguageServer } from "./lsp.ts";
 
 const files = {
-  "src/lib/kind.ts": `export const Kind = { A: "a", B: "b" } as const;
-export type Twice = "a" | "b";
-`,
-  "src/main.tsp": `import "typespec-content-mapper"; import "./common.tsp"; import "./pet.tsp";`,
   "src/common.tsp": `namespace Shop;
 model Timestamps { createdAt: string; }
 @TypeScript.tsType("(typeof Kind)[keyof typeof Kind]", "./lib/kind.ts")
@@ -14,6 +10,13 @@ enum Kind { A: "a", B: "b" }
 @TypeScript.tsType("Twice", "./lib/kind.ts") enum X { A: "a", B: "b" }
 @TypeScript.tsType("Twice", "./lib/kind.ts") enum Y { A: "a", B: "b" }
 `,
+  "src/index.ts": `import type { Pet } from "./pet.tsp";
+export const f = (pet: Pet) => [pet.name, pet.note, pet.createdAt, pet.json_name];
+`,
+  "src/lib/kind.ts": `export const Kind = { A: "a", B: "b" } as const;
+export type Twice = "a" | "b";
+`,
+  "src/main.tsp": `import "typespec-content-mapper"; import "./common.tsp"; import "./pet.tsp";`,
   "src/pet.tsp": `namespace Shop;
 model Local { note: string; }
 model Pet {
@@ -25,16 +28,13 @@ model Pet {
 }
 op read(): Pet;
 `,
-  "src/index.ts": `import type { Pet } from "./pet.tsp";
-export const f = (pet: Pet) => [pet.name, pet.note, pet.createdAt, pet.json_name];
-`,
 };
 
-async function openProject() {
+const openProject = async () => {
   const server = await LanguageServer.start(createFixture(files).dir);
   for (const file of Object.keys(files)) server.open(file);
   return server;
-}
+};
 
 test("goes to definitions in .tsp files", async () => {
   const server = await openProject();
@@ -119,8 +119,8 @@ test("applies unsaved changes to a .tsp file", async () => {
 
 test("goes to the definition of an alias", async () => {
   const aliasFiles = {
-    "src/main.tsp": `alias PetId = string;`,
     "src/index.ts": `import type { PetId } from "./main.tsp"; export const id: PetId = "";`,
+    "src/main.tsp": `alias PetId = string;`,
   };
   const server = await LanguageServer.start(createFixture(aliasFiles).dir);
   for (const file of Object.keys(aliasFiles)) server.open(file);

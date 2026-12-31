@@ -1,28 +1,28 @@
 import {
   createTypeSpecLibrary,
+  type DecoratorContext,
+  type DiagnosticTarget,
   getDirectoryPath,
   getSourceLocation,
   normalizePath,
   paramMessage,
-  resolvePath,
-  type DecoratorContext,
-  type DiagnosticTarget,
   type Program,
+  resolvePath,
   type Type,
 } from "@typespec/compiler";
 import { importedName } from "./expression.ts";
 
 export const $lib = createTypeSpecLibrary({
-  name: "typespec-content-mapper",
   diagnostics: {
     "invalid-ts-type": {
-      severity: "error",
       messages: {
         empty: "The TypeScript type must not be empty.",
         noName: paramMessage`The TypeScript type '${"type"}' has no name to import from '${"from"}'.`,
       },
+      severity: "error",
     },
   },
+  name: "typespec-content-mapper",
 });
 
 /** The TypeScript type that `@tsType` sets for a TypeSpec type. */
@@ -38,11 +38,10 @@ export interface TsType {
 // The compiler and the mapper can load this module from different paths, so the key is global.
 const key = Symbol.for("typespec-content-mapper/tsType");
 
-export function getTsType(program: Program, type: Type): TsType | undefined {
-  return program.stateMap(key).get(type) as TsType | undefined;
-}
+export const getTsType = (program: Program, type: Type): TsType | undefined =>
+  program.stateMap(key).get(type) as TsType | undefined;
 
-function $tsType(context: DecoratorContext, target: Type, type: string, from?: string): void {
+const $tsType = (context: DecoratorContext, target: Type, type: string, from?: string): void => {
   const typeTarget = context.getArgumentTarget(0) ?? context.decoratorTarget;
   if (!/\S/.test(type)) {
     $lib.reportDiagnostic(context.program, {
@@ -55,8 +54,8 @@ function $tsType(context: DecoratorContext, target: Type, type: string, from?: s
   if (from !== undefined && !importedName(type)) {
     $lib.reportDiagnostic(context.program, {
       code: "invalid-ts-type",
+      format: { from, type },
       messageId: "noName",
-      format: { type, from },
       target: typeTarget,
     });
     return;
@@ -67,12 +66,12 @@ function $tsType(context: DecoratorContext, target: Type, type: string, from?: s
     value.fromTarget = context.getArgumentTarget(1) ?? context.decoratorTarget;
   }
   context.program.stateMap(key).set(target, value);
-}
+};
 
 /** The directory of the file where the decorator is written. */
-function directoryOf(context: DecoratorContext): string {
+const directoryOf = (context: DecoratorContext): string => {
   const location = getSourceLocation(context.decoratorTarget);
   return getDirectoryPath(normalizePath(location!.file.path));
-}
+};
 
 export const $decorators = { TypeScript: { tsType: $tsType } };

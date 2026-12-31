@@ -14,13 +14,13 @@ export interface ExpressionToken {
 }
 
 /** Splits a TypeScript type expression into names and everything in between. */
-export function tokenizeExpression(expression: string): ExpressionToken[] {
+export const tokenizeExpression = (expression: string): ExpressionToken[] => {
   const pattern =
     /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|(?<!\.\s*)[\p{ID_Start}$_][\p{ID_Continue}$]*/gu;
   const tokens: ExpressionToken[] = [];
   let end = 0;
   const push = (text: string, index: number, isName: boolean) => {
-    if (text) tokens.push({ text, index, isName });
+    if (text) tokens.push({ index, isName, text });
   };
   for (const { 0: text, index } of expression.matchAll(pattern)) {
     push(expression.slice(end, index), end, false);
@@ -29,9 +29,8 @@ export function tokenizeExpression(expression: string): ExpressionToken[] {
   }
   push(expression.slice(end), end, false);
   return tokens;
-}
+};
 
 /** The name to import for an expression: the first one in it. */
-export function importedName(expression: string): ExpressionToken | undefined {
-  return tokenizeExpression(expression).find((token) => token.isName);
-}
+export const importedName = (expression: string): ExpressionToken | undefined =>
+  tokenizeExpression(expression).find((token) => token.isName);

@@ -252,6 +252,7 @@ test("responses keep null", async () => {
 test("interfaces have a member for each operation", async () => {
   expect(
     await renderFiles({
+      "base.tsp": `interface Base { list(limit?: int32 = 10): void; }`,
       "main.tsp": `
         import "./base.tsp";
         op template<T>(value: T): void;
@@ -268,7 +269,6 @@ test("interfaces have a member for each operation", async () => {
           op ping is template<User>;
         }
       `,
-      "base.tsp": `interface Base { list(limit?: int32 = 10): void; }`,
     }),
   ).toMatchInlineSnapshot(`
     "export namespace Admin {
@@ -328,27 +328,27 @@ test("interfaces have a member for each operation", async () => {
 
 test("types of operations are checked", async () => {
   const project = createFixture({
-    "src/main.tsp": `op listPets(limit?: int32 = 20): void;`,
     "src/index.ts": `
       import type { listPets } from "./main.tsp";
       export const sent: listPets["input"] = {};
       export const parsed: listPets["parsedInput"] = {};
     `,
+    "src/main.tsp": `op listPets(limit?: int32 = 20): void;`,
   });
   const output = await project.tsc();
   expect(output.match(/error TS\d+/g)).toEqual(["error TS2322"]);
 });
 
 const editorFiles = {
-  "src/main.tsp": `
-    interface Pets {
-      list(limit?: int32 = 20): void;
-    }
-  `,
   "src/index.ts": `
     import type { Pets } from "./main.tsp";
     export const sent = (input: Pets["list"]["input"]) => input.limit;
     export const parsed = (value: Pets["list"]["parsedInput"]) => value.limit;
+  `,
+  "src/main.tsp": `
+    interface Pets {
+      list(limit?: int32 = 20): void;
+    }
   `,
 };
 
@@ -369,16 +369,16 @@ test("editors find operations and their parameters", async () => {
 
 test("a route that returns another status is an error", async () => {
   const project = createFixture({
+    "src/index.ts": `
+      import type { createPet } from "./main.tsp";
+      export const right = (): createPet["output"] => ({ status: 201, body: { name: "" } });
+      export const wrong = (): createPet["output"] => ({ status: 200, body: { name: "" } });
+    `,
     "src/main.tsp": `
       import "@typespec/http";
       using Http;
       model Pet { name: string; }
       op createPet(name: string): { @statusCode _: 201; @body pet: Pet };
-    `,
-    "src/index.ts": `
-      import type { createPet } from "./main.tsp";
-      export const right = (): createPet["output"] => ({ status: 201, body: { name: "" } });
-      export const wrong = (): createPet["output"] => ({ status: 200, body: { name: "" } });
     `,
   });
   const output = await project.tsc();
@@ -388,6 +388,10 @@ test("a route that returns another status is an error", async () => {
 test("the types of operations have names of their own", async () => {
   expect(
     await renderFiles({
+      "base.tsp": `
+        model SaveInput { id: string; }
+        interface Base { @TypeSpec.Http.route("/x") delete(): void; }
+      `,
       "main.tsp": `
         import "@typespec/http"; import "./base.tsp";
         using Http;
@@ -401,10 +405,6 @@ test("the types of operations have names of their own", async () => {
           @route("/e") @post op listPets(): void;
         }
         @route("/f") op save(): void;
-      `,
-      "base.tsp": `
-        model SaveInput { id: string; }
-        interface Base { @TypeSpec.Http.route("/x") delete(): void; }
       `,
     }),
   ).toMatchInlineSnapshot(`
@@ -493,12 +493,6 @@ test("the types of operations have names of their own", async () => {
 
 test("names of the types of operations can be imported", async () => {
   const project = createFixture({
-    "src/main.tsp": `
-      import "@typespec/http";
-      using Http;
-      @error model Failure { code: int32; }
-      interface Pets { @post create(@query limit?: int32 = 20): string | Failure; }
-    `,
     "src/index.ts": `
       import type {
         PetsCreateError, PetsCreateInput, PetsCreateOutput, PetsCreateParsedInput,
@@ -509,6 +503,12 @@ test("names of the types of operations can be imported", async () => {
       export const code = (error: PetsCreateError): number => error.body.code;
       export const wrong: PetsCreateParsedInput = {};
     `,
+    "src/main.tsp": `
+      import "@typespec/http";
+      using Http;
+      @error model Failure { code: int32; }
+      interface Pets { @post create(@query limit?: int32 = 20): string | Failure; }
+    `,
   });
   const output = await project.tsc();
   expect(output.match(/error TS\d+/g)).toEqual(["error TS2322"]);
@@ -516,12 +516,12 @@ test("names of the types of operations can be imported", async () => {
 
 test("editors follow the names of the types of operations", async () => {
   const files = {
-    "src/main.tsp": editorFiles["src/main.tsp"],
     "src/index.ts": `
       import type { PetsListInput, PetsListParsedInput } from "./main.tsp";
       export const sent = (input: PetsListInput) => input.limit;
       export const parsed = (value: PetsListParsedInput) => value.limit;
     `,
+    "src/main.tsp": editorFiles["src/main.tsp"],
   };
   const server = await LanguageServer.start(createFixture(files).dir);
   for (const file of Object.keys(files)) server.open(file);

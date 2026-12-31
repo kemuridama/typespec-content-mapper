@@ -14,10 +14,10 @@ export interface Fixture {
 }
 
 /** Creates a project that uses this package, as built in `dist`, through `tsconfig.json`. */
-export function createFixture(files: Record<string, string>): Fixture {
+export const createFixture = (files: Record<string, string>): Fixture => {
   mkdirSync(join(root, "test/.tmp"), { recursive: true });
   const dir = mkdtempSync(join(root, "test/.tmp/project-"));
-  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  onTestFinished(() => rmSync(dir, { force: true, recursive: true }));
 
   const write = (changed: Record<string, string>) => {
     for (const [name, text] of Object.entries(changed)) {
@@ -35,7 +35,6 @@ export function createFixture(files: Record<string, string>): Fixture {
 
   return {
     dir,
-    write,
     tsc: (...args) =>
       new Promise((done, fail) => {
         const flags = ["--runExternalCode", "--pretty", "false"];
@@ -49,23 +48,23 @@ export function createFixture(files: Record<string, string>): Fixture {
           },
         );
       }),
+    write,
   };
-}
+};
 
-export function tsconfig(options: object | undefined, compilerOptions: object = {}): string {
-  return JSON.stringify({
+export const tsconfig = (options: object | undefined, compilerOptions: object = {}): string =>
+  JSON.stringify({
     compilerOptions: {
-      strict: true,
+      incremental: true,
       module: "nodenext",
+      outDir: "dist",
+      rewriteRelativeImportExtensions: true,
+      rootDir: "src",
+      strict: true,
       target: "es2024",
       types: [],
-      rootDir: "src",
-      outDir: "dist",
-      incremental: true,
-      rewriteRelativeImportExtensions: true,
       ...compilerOptions,
     },
     contentMappers: [{ package: "typespec-content-mapper", ...(options && { options }) }],
     include: ["src"],
   });
-}
