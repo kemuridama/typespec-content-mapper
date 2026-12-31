@@ -90,6 +90,10 @@ interface ObjectShape {
   base?: Model;
 }
 
+/** How object types are declared. */
+export const DECLARATION_KINDS = ["interface", "type"] as const;
+export type DeclarationKind = (typeof DECLARATION_KINDS)[number];
+
 export interface RenderedFile {
   builder: MappedCodeBuilder;
   /** Converts an index in the `.tsp` text to the position encoding of the protocol. */
@@ -97,8 +101,13 @@ export interface RenderedFile {
 }
 
 /** Renders the types declared in `file` as a TypeScript module. */
-export function render(program: Program, file: string, encoding: PositionEncoding): RenderedFile {
-  const renderer = new Renderer(program, file, encoding);
+export function render(
+  program: Program,
+  file: string,
+  encoding: PositionEncoding,
+  declarationKind: DeclarationKind = "interface",
+): RenderedFile {
+  const renderer = new Renderer(program, file, encoding, declarationKind);
   renderer.render();
   const text = renderer.builder.originalText;
   return {
@@ -112,6 +121,7 @@ class Renderer {
   readonly #program: Program;
   readonly #file: string;
   readonly #source: string;
+  readonly #declarationKind: DeclarationKind;
   readonly #items: Item[];
   readonly #names: ModuleNames;
   /** Types being written out in place, to notice recursion. */
@@ -127,15 +137,23 @@ class Renderer {
   /** Where imported names and module specifiers are written in `@tsType`. */
   readonly #importOrigins = new Map<ImportedName | string, Span[]>();
   readonly #checks: string[] = [];
+  /** Name of the helper type that `#checkOverrides` uses, once it is needed. */
+  #inherited: string | undefined;
   /** Parameters that are a whole request body with the contents of a file. */
   readonly #fileBodies = new Set<ModelProperty>();
   /** How to write the global classes that are used, by their name. */
   readonly #globals = new Map<string, string>();
 
-  constructor(program: Program, file: string, encoding: PositionEncoding) {
+  constructor(
+    program: Program,
+    file: string,
+    encoding: PositionEncoding,
+    declarationKind: DeclarationKind,
+  ) {
     const script = program.sourceFiles.get(file)!;
     this.#program = program;
     this.#file = file;
+    this.#declarationKind = declarationKind;
     this.#source = script.file.text;
     this.#items = fileItems(script);
     this.#names = new ModuleNames(this.#items);
@@ -147,6 +165,9 @@ class Renderer {
     // Writing an alias can request more of them, which this loop also visits.
     for (const { name, text } of this.#aliases) {
       this.#write(`type ${name} = ${text()};\n`);
+    }
+    if (this.#inherited) {
+      this.builder.append(`type ${this.#inherited}<T, K> = { [P in keyof T & K]: T[P] };\n`);
     }
     if (this.#checks.length > 0) {
       const subset = this.#names.unique("Subset");
@@ -238,9 +259,8 @@ class Renderer {
     const tsType = getTsType(this.#program, type);
     if (tsType?.from !== undefined) this.#checkLiterals(type, tsType);
     if (type.kind === "Model" && !tsType && !elementType(type)) {
-      this.builder.append(`${indent}export interface `);
-      this.#writeName(node.id, tsName(node.id.sv), TYPE_NAME_FEATURES);
-      this.#writeInterfaceBody(type, scope, indent);
+      this.#writeObjectHead(node, indent);
+      this.#writeObjectBody(type, scope, indent);
       return;
     }
     this.builder.append(`${indent}export type `);
@@ -248,12 +268,22 @@ class Renderer {
     this.#write(` = ${this.#definition(type, scope)};\n`);
   }
 
-  /** An operation becomes an interface, and an interface has one member for each operation. */
+  /** Starts the declaration of an object type, up to and including its name. */
+  #writeObjectHead(node: DeclarationNode | OperationsNode, indent: string): void {
+    this.builder.append(`${indent}export ${this.#declarationKind} `);
+    this.#writeName(node.id, tsName(node.id.sv), TYPE_NAME_FEATURES);
+    if (this.#declarationKind === "type") this.builder.append(" =");
+  }
+
+  #writeObjectEnd(indent: string): void {
+    this.builder.append(this.#declarationKind === "type" ? `${indent}};\n` : `${indent}}\n`);
+  }
+
+  /** An operation becomes an object type, and an interface has one member for each operation. */
   #writeOperations(node: OperationsNode, scope: string[], indent: string): void {
     const type = this.#program.checker.getTypeForNode(node) as Operation | Interface;
     this.#writeDoc(type, indent);
-    this.builder.append(`${indent}export interface `);
-    this.#writeName(node.id, tsName(node.id.sv), TYPE_NAME_FEATURES);
+    this.#writeObjectHead(node, indent);
     this.builder.append(" {\n");
     if (type.kind === "Operation") {
       this.#writeOperationBody(type, tsName(node.id.sv), scope, `${indent}  `);
@@ -275,7 +305,7 @@ class Renderer {
         this.builder.append(`${indent}  };\n`);
       }
     }
-    this.builder.append(`${indent}}\n`);
+    this.#writeObjectEnd(indent);
   }
 
   /** Writes the members of the type of `operation`, which is available as `path`. */
@@ -328,12 +358,40 @@ class Renderer {
     return property ? this.#propertyText(property, scope) : this.#text(type, scope);
   }
 
-  #writeInterfaceBody(model: Model, scope: string[], indent: string): void {
+  #writeObjectBody(model: Model, scope: string[], indent: string): void {
     const shape = this.#objectShape(model, true);
-    if (shape.base) this.#write(` extends ${this.#baseName(shape.base, scope)}`);
+    if (shape.base) {
+      const base = this.#baseName(shape.base, scope);
+      if (this.#declarationKind === "type") {
+        this.#write(` ${base} &`);
+        this.#checkOverrides(shape.base, shape.properties, model);
+      } else {
+        this.#write(` extends ${base}`);
+      }
+    }
     this.builder.append(" {\n");
     this.#writeMembers(shape, model, scope, `${indent}  `);
-    this.builder.append(`${indent}}\n`);
+    this.#writeObjectEnd(indent);
+  }
+
+  /**
+   * Requires properties to be compatible with those of the same name in `base`. TypeScript does
+   * this for `extends`, but an intersection silently turns the property into `never`.
+   */
+  #checkOverrides(base: Model, properties: ModelProperty[], model: Model): void {
+    for (const property of properties) {
+      // What a type of `@tsType` contains is only known to TypeScript.
+      if (!getTsType(this.#program, base) && !hasProperty(base, property.name)) continue;
+      this.#inherited ??= this.#names.unique("Inherited");
+      const name = resolveEncodedName(this.#program, property, JSON_MIME_TYPE);
+      // Not nested in the marks of the property type, which would put the error there.
+      const own = unmarked(`{ ${propertyKey(name)}: ${this.#propertyText(property, [])} }`);
+      const node = property.node?.kind === SyntaxKind.ModelProperty ? property.node.id : undefined;
+      const origin =
+        (node && this.#spanOf(node)) ?? this.#spanOf((model.node as DeclarationNode).id);
+      const inherited = `${this.#inherited}<${this.#baseName(base, [])}, ${JSON.stringify(name)}>`;
+      this.#checks.push(`${this.#mark(own, origin)}, ${inherited}`);
+    }
   }
 
   /** Writes the properties of `model`. With `required`, none of them is optional. */
@@ -785,6 +843,13 @@ function elementType(model: Model): Type | undefined {
 function additionalType(model: Model): Type | undefined {
   const indexer = indexerOf(model);
   return indexer?.key.name === "string" ? indexer.value : undefined;
+}
+
+function hasProperty(model: Model, name: string): boolean {
+  for (let current: Model | undefined = model; current; current = current.baseModel) {
+    if (current.properties.has(name)) return true;
+  }
+  return false;
 }
 
 function arrayOf(element: string): string {

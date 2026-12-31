@@ -45,6 +45,9 @@ npm install --save-dev --save-exact typespec-content-mapper
 `main.tsp` in the same directory. The entry point has to import every `.tsp` file that you use,
 directly or indirectly. TypeScript reports an error for files that it does not reach.
 
+Set `declarationKind` to `"type"` to get a `type` instead of an `interface`, see
+[Interfaces or type aliases](#interfaces-or-type-aliases).
+
 Content mappers run code during compilation, so TypeScript only starts them when you allow it:
 
 - On the command line, pass `--runExternalCode` to `tsc`.
@@ -81,6 +84,26 @@ Types describe the JSON representation of your API, so you can use them for the 
 - `@visibility` is ignored: all properties are included.
 
 Only `import type` works. There are no values to import at run time, not even for an `enum`.
+
+### Interfaces or type aliases
+
+Models and operations are an `interface` by default. The `declarationKind` option turns all of them
+into type aliases:
+
+```jsonc
+"options": { "entrypoint": "src/api/main.tsp", "declarationKind": "type" }
+```
+
+```ts
+// model Dog extends Pet { barks: boolean; }
+export interface Dog extends Pet {
+  barks: boolean;
+} // "interface"
+export type Dog = Pet & { barks: boolean }; // "type"
+```
+
+Unlike an `interface`, a type alias can be passed to a parameter such as `Record<string, unknown>`.
+In both cases, a property that does not fit the one that it overrides is an error.
 
 ### Operations
 
