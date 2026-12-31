@@ -1,17 +1,15 @@
 import { getDirectoryPath, getRelativePathFromDirectory, normalizePath } from "@typespec/compiler";
 import { runContentMapper, type ContentMapperDiagnostic } from "ts-content-mapper";
 import { compileProject, resolveEntrypoint, type Compilation } from "./project.ts";
-import { DECLARATION_KINDS, render, type DeclarationKind } from "./render.ts";
+import { DECLARATION_KINDS, render, type RenderOptions } from "./render.ts";
 
-interface Options {
+interface Options extends RenderOptions {
   /** Root `.tsp` file of the TypeSpec program, relative to `tsconfig.json`. */
   entrypoint?: string;
-  /** Whether models and operations are an `interface` or a `type`. Defaults to `interface`. */
-  declarationKind?: DeclarationKind;
 }
 
 interface Project {
-  declarationKind: DeclarationKind;
+  renderOptions: RenderOptions;
   entrypoint?: string;
   compilation?: Compilation;
 }
@@ -21,7 +19,7 @@ const DiagnosticCode = {
   Unreachable: 2,
   Entrypoint: 3,
   Program: 4,
-  DeclarationKind: 5,
+  InvalidOption: 5,
 } as const;
 
 // stdout carries the protocol, so nothing that runs in this process may print to it.
@@ -31,21 +29,30 @@ runContentMapper<Options, Project>({
   diagnosticSource: "tsp",
 
   async openProject({ configFileName, options }) {
-    const declarationKind = options?.declarationKind ?? "interface";
-    if (!DECLARATION_KINDS.includes(declarationKind)) {
-      const error = `'declarationKind' must be ${DECLARATION_KINDS.map((kind) => `'${kind}'`).join(" or ")}.`;
+    const {
+      declarationKind = "interface",
+      readonlyProperties = false,
+      readonlyArrays = false,
+    } = options ?? {};
+    const renderOptions = { declarationKind, readonlyProperties, readonlyArrays };
+    const invalid = invalidOption(renderOptions);
+    if (invalid) {
       return {
-        project: { declarationKind: "interface" },
-        configIdentity: `error:${error}`,
+        project: { renderOptions: {} },
+        configIdentity: `error:${invalid.error}`,
         optionDiagnostics: [
-          { path: ["declarationKind"], messageText: error, code: DiagnosticCode.DeclarationKind },
+          {
+            path: [invalid.name],
+            messageText: invalid.error,
+            code: DiagnosticCode.InvalidOption,
+          },
         ],
       };
     }
     const entrypoint = resolveEntrypoint(configFileName, options?.entrypoint);
     if ("error" in entrypoint) {
       return {
-        project: { declarationKind },
+        project: { renderOptions },
         configIdentity: `error:${entrypoint.error}`,
         optionDiagnostics: [
           {
@@ -60,8 +67,8 @@ runContentMapper<Options, Project>({
     const baseDir = getDirectoryPath(normalizePath(configFileName));
     const [error] = compilation.errors();
     return {
-      project: { declarationKind, entrypoint: entrypoint.path, compilation },
-      configIdentity: `${declarationKind}:${compilation.identity(baseDir)}`,
+      project: { renderOptions, entrypoint: entrypoint.path, compilation },
+      configIdentity: `${JSON.stringify(renderOptions)}:${compilation.identity(baseDir)}`,
       watchedFiles: compilation.watchedFiles,
       // Each error is reported in its own file too, but only if TypeScript loads that file.
       ...(error && {
@@ -77,7 +84,7 @@ runContentMapper<Options, Project>({
   },
 
   async transform({ fileName, content }, { project, positionEncoding }) {
-    const { declarationKind, entrypoint } = project;
+    const { renderOptions, entrypoint } = project;
     let { compilation } = project;
     // A problem with the options is already reported on tsconfig.json.
     if (!entrypoint || !compilation) return { text: "export {};\n", extension: ".ts" };
@@ -107,7 +114,7 @@ runContentMapper<Options, Project>({
       compilation.program,
       path,
       positionEncoding,
-      declarationKind,
+      renderOptions,
     );
     const diagnostics = compilation
       .errors()
@@ -121,3 +128,18 @@ runContentMapper<Options, Project>({
     return { ...builder.build(".ts"), diagnostics };
   },
 });
+
+function invalidOption(
+  options: Required<RenderOptions>,
+): { name: string; error: string } | undefined {
+  if (!DECLARATION_KINDS.includes(options.declarationKind)) {
+    const kinds = DECLARATION_KINDS.map((kind) => `'${kind}'`).join(" or ");
+    return { name: "declarationKind", error: `'declarationKind' must be ${kinds}.` };
+  }
+  for (const name of ["readonlyProperties", "readonlyArrays"] as const) {
+    if (typeof options[name] !== "boolean") {
+      return { name, error: `'${name}' must be true or false.` };
+    }
+  }
+  return undefined;
+}

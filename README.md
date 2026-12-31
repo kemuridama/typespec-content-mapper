@@ -106,6 +106,25 @@ export type Dog = Pet & { barks: boolean }; // "type"
 Unlike an `interface`, a type alias can be passed to a parameter such as `Record<string, unknown>`.
 In both cases, a property that does not fit the one that it overrides is an error.
 
+### Read-only types
+
+Two options add `readonly`. They are independent of each other, and both are off by default:
+
+```jsonc
+"options": { "entrypoint": "src/api/main.tsp", "readonlyProperties": true, "readonlyArrays": true }
+```
+
+```ts
+// model Pet { name: string; tags: string[]; }
+export interface Pet {
+  readonly name: string; // "readonlyProperties"
+  readonly tags: readonly string[]; // the second one is "readonlyArrays"
+}
+```
+
+`readonlyProperties` also applies to the input and output of operations, and `readonlyArrays` to
+tuples. Types that you set with `@tsType` stay as they are.
+
 ### Operations
 
 An `op` has the types of its input and output, and an `interface` has a member for each of its operations.
