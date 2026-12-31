@@ -1,6 +1,6 @@
 {
   "name": "typespec-content-mapper",
-  "version": "0.0.1-alpha.4",
+  "version": "0.0.1-alpha.5",
   "description": "Import TypeSpec (.tsp) types directly from TypeScript, powered by the TypeScript 7.1 content mapper API",
   "keywords": [
     "content-mapper",
