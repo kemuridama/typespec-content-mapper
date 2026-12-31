@@ -42,22 +42,22 @@ test("declares models and operations as type aliases", async () => {
         id: string;
         limit?: number;
       };
-      inputParsed: read["input"] & {
+      parsedInput: read["input"] & {
         limit: number;
       };
     };
     export type ReadInput = read["input"];
-    export type ReadInputParsed = read["inputParsed"];
+    export type ReadParsedInput = read["parsedInput"];
     export type Pets = {
       remove: {
         input: {
           id: string;
         };
-        inputParsed: Pets["remove"]["input"];
+        parsedInput: Pets["remove"]["input"];
       };
     };
     export type PetsRemoveInput = Pets["remove"]["input"];
-    export type PetsRemoveInputParsed = Pets["remove"]["inputParsed"];
+    export type PetsRemoveParsedInput = Pets["remove"]["parsedInput"];
     type Inherited<T, K> = { [P in keyof T & K]: T[P] };
     type Subset<A extends B, B> = A;
     type Check = Subset<{ name: "Rex" }, Inherited<Dog, "name">>;
@@ -92,7 +92,7 @@ test("type aliases are valid TypeScript", async () => {
       export const barks = (pet: Admin.Pet): true => pet.barks;
       export const time = (event: Event): number => event.getTime() + event.title.length;
       export const id = (value: Inherited): "fixed" => value.id;
-      export const limit = (parsed: Pets["create"]["inputParsed"]): number => parsed.limit;
+      export const limit = (parsed: Pets["create"]["parsedInput"]): number => parsed.limit;
       export const created = (output: Pets["create"]["output"]): Dog => output.body;
     `,
   });

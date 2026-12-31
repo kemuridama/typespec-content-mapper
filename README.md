@@ -142,11 +142,11 @@ import type {
   GroupsDeleteInput,
   ListPetsInput,
   ListPetsOutput,
-  ListPetsInputParsed,
+  ListPetsParsedInput,
 } from "./api/main.tsp";
 
 type Sent = ListPetsInput; // { limit?: number }
-type Received = ListPetsInputParsed; // { limit: number }
+type Received = ListPetsParsedInput; // { limit: number }
 type GroupId = GroupsDeleteInput["id"];
 type Result = ListPetsOutput; // { status: 200; body: Pet[] }
 ```
@@ -157,7 +157,7 @@ type with such a name, that type is kept and the member is the only way to get t
 
 - `input` is what a client sends. It has all parameters together, whether they are in the path, the
   query, a header or the body. The `Content-Type` header is left out.
-- `inputParsed` is what a server has once it filled in the default values. This does not reach into nested models.
+- `parsedInput` is what a server has once it filled in the default values. This does not reach into nested models.
 - A `@body` parameter keeps its name. Spread it, as in `...Pet`, to put its properties next to the others.
 - `output` is a union of the responses, each with its `status` and `body`. Responses with a type that is
   marked with `@error` are in `error` instead. The `status` is `number` for a range of status codes and
