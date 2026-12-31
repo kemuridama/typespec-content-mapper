@@ -34,8 +34,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
-    "lint": "oxlint",
-    "lint:fix": "oxlint --fix",
+    "lint": "oxlint --type-aware --ignore-pattern examples && oxlint examples",
+    "lint:fix": "oxlint --type-aware --ignore-pattern examples --fix && oxlint examples --fix",
+    "lint:package": "npm run build && publint --strict",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "npm run build && vitest run",
@@ -50,7 +51,9 @@
     "@typespec/http": "^1.19.0",
     "oxfmt": "^0.85.0",
     "oxlint": "^1.100.0",
+    "publint": "^0.3.25",
     "tsdown": "^0.23.13",
+    "tsrs": "^7.1.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
