@@ -142,18 +142,19 @@ import type {
   GroupsDeleteInput,
   ListPetsInput,
   ListPetsOutput,
-  ListPetsParsed,
+  ListPetsInputParsed,
 } from "./api/main.tsp";
 
 type Sent = ListPetsInput; // { limit?: number }
-type Received = ListPetsParsed; // { limit: number }
+type Received = ListPetsInputParsed; // { limit: number }
 type GroupId = GroupsDeleteInput["id"];
 type Result = ListPetsOutput; // { status: 200; body: Pet[] }
 ```
 
-These names are the interface, the operation and the member in PascalCase. The same types are also
-members of `listPets` and `Groups`, as in `Groups["delete"]["input"]`. When a namespace already has a
-type with such a name, that type is kept and the member is the only way to get the other one.
+These names are the interface, the operation and the member in PascalCase, where `parsed` becomes
+`InputParsed`. The same types are also members of `listPets` and `Groups`, as in
+`Groups["delete"]["input"]`. When a namespace already has a type with such a name, that type is kept
+and the member is the only way to get the other one.
 
 - `input` is what a client sends. It has all parameters together, whether they are in the path, the
   query, a header or the body. The `Content-Type` header is left out.

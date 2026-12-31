@@ -272,7 +272,8 @@ class Renderer {
           const members = ["input", "parsed"];
           if (httpOperation(this.#program, operation)) members.push("output", "error");
           return members.map((member) => ({
-            name: pascalCase(...names, member),
+            // On its own, "parsed" does not say what was parsed.
+            name: pascalCase(...names, ...(member === "parsed" ? ["input", member] : [member])),
             text: `${operationPath(item, type, operation)}["${member}"]`,
             id,
           }));

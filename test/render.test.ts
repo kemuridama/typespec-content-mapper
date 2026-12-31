@@ -85,7 +85,7 @@ test("models", async () => {
       parsed: read["input"];
     }
     export type ReadInput = read["input"];
-    export type ReadParsed = read["parsed"];
+    export type ReadInputParsed = read["parsed"];
     "
   `);
 });
@@ -262,7 +262,7 @@ test("aliases", async () => {
       parsed: read["input"];
     }
     export type ReadInput = read["input"];
-    export type ReadParsed = read["parsed"];
+    export type ReadInputParsed = read["parsed"];
     export interface Reads {
       read: {
         input: {};
@@ -270,7 +270,7 @@ test("aliases", async () => {
       };
     }
     export type ReadsReadInput = Reads["read"]["input"];
-    export type ReadsReadParsed = Reads["read"]["parsed"];
+    export type ReadsReadInputParsed = Reads["read"]["parsed"];
     export namespace Inner {
       export type Pet = Pet$2;
     }
@@ -352,7 +352,7 @@ test("namespace blocks become namespaces", async () => {
         parsed: ping["input"];
       }
       export type PingInput = ping["input"];
-      export type PingParsed = ping["parsed"];
+      export type PingInputParsed = ping["parsed"];
     }
     type Pet$1 = Pet;
     "

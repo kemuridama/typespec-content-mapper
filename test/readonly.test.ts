@@ -49,7 +49,7 @@ test("makes properties readonly", async () => {
       error: never;
     }
     export type CreateInput = create["input"];
-    export type CreateParsed = create["parsed"];
+    export type CreateInputParsed = create["parsed"];
     export type CreateOutput = create["output"];
     export type CreateError = create["error"];
     "
@@ -89,7 +89,7 @@ test("makes arrays readonly", async () => {
       error: never;
     }
     export type CreateInput = create["input"];
-    export type CreateParsed = create["parsed"];
+    export type CreateInputParsed = create["parsed"];
     export type CreateOutput = create["output"];
     export type CreateError = create["error"];
     "

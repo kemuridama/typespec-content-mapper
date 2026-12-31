@@ -46,7 +46,7 @@ test("operations have the type of their input", async () => {
       error: never;
     }
     export type UpdatePetInput = updatePet["input"];
-    export type UpdatePetParsed = updatePet["parsed"];
+    export type UpdatePetInputParsed = updatePet["parsed"];
     export type UpdatePetOutput = updatePet["output"];
     export type UpdatePetError = updatePet["error"];
     export interface whole {
@@ -59,7 +59,7 @@ test("operations have the type of their input", async () => {
       error: never;
     }
     export type WholeInput = whole["input"];
-    export type WholeParsed = whole["parsed"];
+    export type WholeInputParsed = whole["parsed"];
     export type WholeOutput = whole["output"];
     export type WholeError = whole["error"];
     export interface uploadFile {
@@ -71,7 +71,7 @@ test("operations have the type of their input", async () => {
       error: never;
     }
     export type UploadFileInput = uploadFile["input"];
-    export type UploadFileParsed = uploadFile["parsed"];
+    export type UploadFileInputParsed = uploadFile["parsed"];
     export type UploadFileOutput = uploadFile["output"];
     export type UploadFileError = uploadFile["error"];
     export interface delete_ {
@@ -81,7 +81,7 @@ test("operations have the type of their input", async () => {
       error: never;
     }
     export type DeleteInput = delete_["input"];
-    export type DeleteParsed = delete_["parsed"];
+    export type DeleteInputParsed = delete_["parsed"];
     export type DeleteOutput = delete_["output"];
     export type DeleteError = delete_["error"];
     "
@@ -123,7 +123,7 @@ test("operations have the types of their responses", async () => {
       error: { status: 404; body: { message: string } } | { status: number; body: Failure };
     }
     export type CreateInput = create["input"];
-    export type CreateParsed = create["parsed"];
+    export type CreateInputParsed = create["parsed"];
     export type CreateOutput = create["output"];
     export type CreateError = create["error"];
     export interface either {
@@ -133,7 +133,7 @@ test("operations have the types of their responses", async () => {
       error: never;
     }
     export type EitherInput = either["input"];
-    export type EitherParsed = either["parsed"];
+    export type EitherInputParsed = either["parsed"];
     export type EitherOutput = either["output"];
     export type EitherError = either["error"];
     export interface wrapped {
@@ -143,7 +143,7 @@ test("operations have the types of their responses", async () => {
       error: { status: 409; body: Failure };
     }
     export type WrappedInput = wrapped["input"];
-    export type WrappedParsed = wrapped["parsed"];
+    export type WrappedInputParsed = wrapped["parsed"];
     export type WrappedOutput = wrapped["output"];
     export type WrappedError = wrapped["error"];
     export interface ranged {
@@ -153,7 +153,7 @@ test("operations have the types of their responses", async () => {
       error: never;
     }
     export type RangedInput = ranged["input"];
-    export type RangedParsed = ranged["parsed"];
+    export type RangedInputParsed = ranged["parsed"];
     export type RangedOutput = ranged["output"];
     export type RangedError = ranged["error"];
     export interface list {
@@ -163,7 +163,7 @@ test("operations have the types of their responses", async () => {
       error: never;
     }
     export type ListInput = list["input"];
-    export type ListParsed = list["parsed"];
+    export type ListInputParsed = list["parsed"];
     export type ListOutput = list["output"];
     export type ListError = list["error"];
     export interface download {
@@ -173,7 +173,7 @@ test("operations have the types of their responses", async () => {
       error: never;
     }
     export type DownloadInput = download["input"];
-    export type DownloadParsed = download["parsed"];
+    export type DownloadInputParsed = download["parsed"];
     export type DownloadOutput = download["output"];
     export type DownloadError = download["error"];
     export interface unmarked {
@@ -183,7 +183,7 @@ test("operations have the types of their responses", async () => {
       error: never;
     }
     export type UnmarkedInput = unmarked["input"];
-    export type UnmarkedParsed = unmarked["parsed"];
+    export type UnmarkedInputParsed = unmarked["parsed"];
     export type UnmarkedOutput = unmarked["output"];
     export type UnmarkedError = unmarked["error"];
     export interface Pets {
@@ -195,7 +195,7 @@ test("operations have the types of their responses", async () => {
       };
     }
     export type PetsRemoveInput = Pets["remove"]["input"];
-    export type PetsRemoveParsed = Pets["remove"]["parsed"];
+    export type PetsRemoveInputParsed = Pets["remove"]["parsed"];
     export type PetsRemoveOutput = Pets["remove"]["output"];
     export type PetsRemoveError = Pets["remove"]["error"];
     "
@@ -306,13 +306,13 @@ test("interfaces have a member for each operation", async () => {
         };
       }
       export type UsersListInput = Users["list"]["input"];
-      export type UsersListParsed = Users["list"]["parsed"];
+      export type UsersListInputParsed = Users["list"]["parsed"];
       export type UsersGetInput = Users["get"]["input"];
-      export type UsersGetParsed = Users["get"]["parsed"];
+      export type UsersGetInputParsed = Users["get"]["parsed"];
       export type UsersDeleteInput = Users["delete"]["input"];
-      export type UsersDeleteParsed = Users["delete"]["parsed"];
+      export type UsersDeleteInputParsed = Users["delete"]["parsed"];
       export type UsersWithDashInput = Users["with-dash"]["input"];
-      export type UsersWithDashParsed = Users["with-dash"]["parsed"];
+      export type UsersWithDashInputParsed = Users["with-dash"]["parsed"];
       export interface ping {
         input: {
           value: User;
@@ -320,7 +320,7 @@ test("interfaces have a member for each operation", async () => {
         parsed: ping["input"];
       }
       export type PingInput = ping["input"];
-      export type PingParsed = ping["parsed"];
+      export type PingInputParsed = ping["parsed"];
     }
     "
   `);
@@ -424,7 +424,7 @@ test("the types of operations have names of their own", async () => {
       output: { status: 204; body: undefined };
       error: never;
     }
-    export type ListPetsParsed = listPets["parsed"];
+    export type ListPetsInputParsed = listPets["parsed"];
     export type ListPetsOutput = listPets["output"];
     export type ListPetsError = listPets["error"];
     export interface pet_groups {
@@ -442,11 +442,11 @@ test("the types of operations have names of their own", async () => {
       };
     }
     export type PetGroupsDeleteInput = pet_groups["delete"]["input"];
-    export type PetGroupsDeleteParsed = pet_groups["delete"]["parsed"];
+    export type PetGroupsDeleteInputParsed = pet_groups["delete"]["parsed"];
     export type PetGroupsDeleteOutput = pet_groups["delete"]["output"];
     export type PetGroupsDeleteError = pet_groups["delete"]["error"];
     export type PetGroupsWithDashInput = pet_groups["with-dash"]["input"];
-    export type PetGroupsWithDashParsed = pet_groups["with-dash"]["parsed"];
+    export type PetGroupsWithDashInputParsed = pet_groups["with-dash"]["parsed"];
     export type PetGroupsWithDashOutput = pet_groups["with-dash"]["output"];
     export type PetGroupsWithDashError = pet_groups["with-dash"]["error"];
     export namespace Admin {
@@ -461,7 +461,7 @@ test("the types of operations have names of their own", async () => {
         error: never;
       }
       export type GetInput = get["input"];
-      export type GetParsed = get["parsed"];
+      export type GetInputParsed = get["parsed"];
       export type GetOutput = get["output"];
       export type GetError = get["error"];
       export interface listPets {
@@ -471,7 +471,7 @@ test("the types of operations have names of their own", async () => {
         error: never;
       }
       export type ListPetsInput = listPets["input"];
-      export type ListPetsParsed = listPets["parsed"];
+      export type ListPetsInputParsed = listPets["parsed"];
       export type ListPetsOutput = listPets["output"];
       export type ListPetsError = listPets["error"];
     }
@@ -482,7 +482,7 @@ test("the types of operations have names of their own", async () => {
       error: never;
     }
     export type SaveInput = save["input"];
-    export type SaveParsed = save["parsed"];
+    export type SaveInputParsed = save["parsed"];
     export type SaveOutput = save["output"];
     export type SaveError = save["error"];
     type GetInput$1 = GetInput;
@@ -501,13 +501,13 @@ test("names of the types of operations can be imported", async () => {
     `,
     "src/index.ts": `
       import type {
-        PetsCreateError, PetsCreateInput, PetsCreateOutput, PetsCreateParsed,
+        PetsCreateError, PetsCreateInput, PetsCreateOutput, PetsCreateInputParsed,
       } from "./main.tsp";
       export const input: PetsCreateInput = {};
-      export const limit = (parsed: PetsCreateParsed): number => parsed.limit;
+      export const limit = (parsed: PetsCreateInputParsed): number => parsed.limit;
       export const body = (output: PetsCreateOutput): string => output.body;
       export const code = (error: PetsCreateError): number => error.body.code;
-      export const wrong: PetsCreateParsed = {};
+      export const wrong: PetsCreateInputParsed = {};
     `,
   });
   const output = await project.tsc();
@@ -518,9 +518,9 @@ test("editors follow the names of the types of operations", async () => {
   const files = {
     "src/main.tsp": editorFiles["src/main.tsp"],
     "src/index.ts": `
-      import type { PetsListInput, PetsListParsed } from "./main.tsp";
+      import type { PetsListInput, PetsListInputParsed } from "./main.tsp";
       export const sent = (input: PetsListInput) => input.limit;
-      export const parsed = (value: PetsListParsed) => value.limit;
+      export const parsed = (value: PetsListInputParsed) => value.limit;
     `,
   };
   const server = await LanguageServer.start(createFixture(files).dir);
