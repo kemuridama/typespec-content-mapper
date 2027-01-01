@@ -7,7 +7,7 @@
     "typescript",
     "typespec"
   ],
-  "homepage": "https://github.com/kemuridama/typespec-content-mapper#readme",
+  "homepage": "https://typespec-content-mapper.kemuridama.jp/",
   "bugs": "https://github.com/kemuridama/typespec-content-mapper/issues",
   "license": "MIT",
   "repository": {
@@ -34,8 +34,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
-    "lint": "oxlint --type-aware --ignore-pattern examples && oxlint examples",
-    "lint:fix": "oxlint --type-aware --ignore-pattern examples --fix && oxlint examples --fix",
+    "lint": "oxlint --type-aware --ignore-pattern examples --ignore-pattern docs && oxlint examples docs",
+    "lint:fix": "oxlint --type-aware --ignore-pattern examples --ignore-pattern docs --fix && oxlint examples docs --fix",
     "lint:package": "npm run build && publint --strict",
     "format": "oxfmt",
     "format:check": "oxfmt --check",

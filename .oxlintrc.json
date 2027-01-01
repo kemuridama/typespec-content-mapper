@@ -23,5 +23,5 @@
     "vitest/prefer-to-contain": "error",
     "vitest/prefer-to-have-length": "error"
   },
-  "ignorePatterns": ["dist", "test/.tmp"]
+  "ignorePatterns": ["dist", "docs/.astro", "test/.tmp"]
 }
