@@ -1,14 +1,12 @@
 import type { ModelProperty, Operation, Program, Type } from "@typespec/compiler";
 import type { HttpOperation, Visibility } from "@typespec/http";
 import type { GraphQLKind } from "./graphql.ts";
+import { optional } from "./optional.ts";
 
 export type { Visibility };
 
 /** `@typespec/http`, or `undefined` when the project does not use it. */
-const http = await import("@typespec/http").catch((error: NodeJS.ErrnoException) => {
-  if (error.code === "ERR_MODULE_NOT_FOUND") return undefined;
-  throw error;
-});
+const http = await optional(import("@typespec/http"));
 
 /** The type inside of `HttpPart<T>`, or `undefined` for any other type. */
 export const httpPartType = (program: Program, type: Type): Type | undefined =>

@@ -3,8 +3,6 @@ import {
   type DecoratorContext,
   type DiagnosticTarget,
   getDirectoryPath,
-  getSourceLocation,
-  normalizePath,
   NoTarget,
   paramMessage,
   type Program,
@@ -14,6 +12,7 @@ import {
 import type { Node } from "./ast.ts";
 import { checkTsTypes, isCheckSkipped } from "./check.ts";
 import { importedName } from "./expression.ts";
+import { filePathOf } from "./location.ts";
 
 export const $lib = createTypeSpecLibrary({
   diagnostics: {
@@ -96,10 +95,8 @@ const $tsType = (context: DecoratorContext, target: Type, type: string, from?: s
 };
 
 /** The directory of the file where the decorator is written. */
-const directoryOf = (context: DecoratorContext): string => {
-  const location = getSourceLocation(context.decoratorTarget);
-  return getDirectoryPath(normalizePath(location.file.path));
-};
+const directoryOf = (context: DecoratorContext): string =>
+  getDirectoryPath(filePathOf(context.decoratorTarget));
 
 /** Reports types that TypeScript cannot resolve, so that `tsp compile` and editors show them. */
 export const $onValidate = async (program: Program): Promise<void> => {

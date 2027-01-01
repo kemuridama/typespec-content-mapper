@@ -12,6 +12,7 @@ import { SyntaxKind } from "./ast.ts";
 import { getTsType } from "./decorators.ts";
 import { discriminatedModels } from "./discriminator.ts";
 import { httpPartType, isVisible, type Visibility, visibilitySuffix } from "./http.ts";
+import { isProjectFile } from "./location.ts";
 import { declarationPath, declaredPaths, tsName } from "./names.ts";
 import { protocolOf } from "./operation.ts";
 import { streamOf } from "./stream.ts";
@@ -144,7 +145,7 @@ export class Visibilities {
     }
     if (isTemplateDeclarationOrInstance(type)) return;
     const { file } = getSourceLocation(node);
-    if (this.#program.getSourceFileLocationContext(file).type !== "project") return;
+    if (!isProjectFile(this.#program, file)) return;
     const name = tsName(`${node.id.sv}${visibilitySuffix(visibility)}`);
     const path = [...declarationPath(node).slice(0, -1), name].join(".");
     const declared = this.#declaredIn(normalizePath(file.path));

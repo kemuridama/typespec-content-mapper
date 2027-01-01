@@ -33,6 +33,10 @@ export interface NamespaceBlock {
 
 export type Item = DeclarationNode | OperationsNode | AliasStatementNode | NamespaceBlock;
 
+export const isOperations = (item: Item): item is OperationsNode =>
+  !("items" in item) &&
+  (item.kind === SyntaxKind.OperationStatement || item.kind === SyntaxKind.InterfaceStatement);
+
 /**
  * Exported declarations of a file in source order. A file-level `namespace X;` adds no nesting.
  * An `alias` can also stand for something that is not a type, which `isTypeAlias` tells apart.

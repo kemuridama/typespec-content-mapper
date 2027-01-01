@@ -1,17 +1,17 @@
 import { getDirectoryPath, getRelativePathFromDirectory, normalizePath } from "@typespec/compiler";
 import { type ContentMapperDiagnostic, runContentMapper } from "ts-content-mapper";
+import { invalidOption, type RenderOptions, renderOptionsOf } from "./options.ts";
 import { type Compilation, compileProject, resolveEntrypoint } from "./project.ts";
-import { DECLARATION_KINDS, PATH_STYLES, render, type RenderOptions } from "./render.ts";
+import { render } from "./render.ts";
 
 interface Options extends RenderOptions {
   /** Root `.tsp` file of the TypeSpec program, relative to `tsconfig.json`. */
   entrypoint?: string;
 }
 
+/** What to render, unless there is a problem with the options. */
 interface Project {
-  renderOptions: RenderOptions;
-  entrypoint?: string;
-  compilation?: Compilation;
+  program?: { compilation: Compilation; entrypoint: string; renderOptions: RenderOptions };
 }
 
 const DiagnosticCode = {
@@ -22,24 +22,14 @@ const DiagnosticCode = {
   Unreachable: 2,
 } as const;
 
-const invalidOption = (
-  options: Required<RenderOptions>,
-): { name: string; error: string } | undefined => {
-  const choices = { declarationKind: DECLARATION_KINDS, pathStyle: PATH_STYLES } as const;
-  for (const name of ["declarationKind", "pathStyle"] as const) {
-    const values: readonly string[] = choices[name];
-    if (!values.includes(options[name])) {
-      const list = values.map((value) => `'${value}'`).join(" or ");
-      return { error: `'${name}' must be ${list}.`, name };
-    }
-  }
-  for (const name of ["readonlyProperties", "readonlyArrays"] as const) {
-    if (typeof options[name] !== "boolean") {
-      return { error: `'${name}' must be true or false.`, name };
-    }
-  }
-  return undefined;
-};
+const EMPTY_MODULE = { extension: ".ts", text: "export {};\n" } as const;
+
+/** A project without types, because of an option that is wrong. */
+const failedProject = (code: number, messageText: string, path: string[]) => ({
+  configIdentity: `error:${messageText}`,
+  optionDiagnostics: [{ code, messageText, path }],
+  project: {},
+});
 
 // stdout carries the protocol, so nothing that runs in this process may print to it.
 console.log = console.info = console.debug = console.error;
@@ -48,47 +38,20 @@ runContentMapper<Options, Project>({
   diagnosticSource: "tsp",
 
   async openProject({ configFileName, options }) {
-    const {
-      declarationKind = "interface",
-      pathStyle = "braces",
-      readonlyProperties = false,
-      readonlyArrays = false,
-    } = options ?? {};
-    const renderOptions = { declarationKind, pathStyle, readonlyArrays, readonlyProperties };
+    const renderOptions = renderOptionsOf(options ?? {});
     const invalid = invalidOption(renderOptions);
-    if (invalid) {
-      return {
-        configIdentity: `error:${invalid.error}`,
-        optionDiagnostics: [
-          {
-            code: DiagnosticCode.InvalidOption,
-            messageText: invalid.error,
-            path: [invalid.name],
-          },
-        ],
-        project: { renderOptions: {} },
-      };
-    }
+    if (invalid) return failedProject(DiagnosticCode.InvalidOption, invalid.error, [invalid.name]);
     const entrypoint = resolveEntrypoint(configFileName, options?.entrypoint);
     if ("error" in entrypoint) {
-      return {
-        configIdentity: `error:${entrypoint.error}`,
-        optionDiagnostics: [
-          {
-            code: DiagnosticCode.Entrypoint,
-            messageText: entrypoint.error,
-            path: options?.entrypoint === undefined ? [] : ["entrypoint"],
-          },
-        ],
-        project: { renderOptions },
-      };
+      const path = options?.entrypoint === undefined ? [] : ["entrypoint"];
+      return failedProject(DiagnosticCode.Entrypoint, entrypoint.error, path);
     }
     const compilation = await compileProject(entrypoint.path);
     const baseDir = getDirectoryPath(normalizePath(configFileName));
     const [error] = compilation.errors();
     return {
       configIdentity: `${JSON.stringify(renderOptions)}:${compilation.identity(baseDir)}`,
-      project: { compilation, entrypoint: entrypoint.path, renderOptions },
+      project: { program: { compilation, entrypoint: entrypoint.path, renderOptions } },
       watchedFiles: compilation.watchedFiles,
       // Each error is reported in its own file too, but only if TypeScript loads that file.
       ...(error && {
@@ -104,10 +67,10 @@ runContentMapper<Options, Project>({
   },
 
   async transform({ fileName, content }, { project, positionEncoding }) {
-    const { renderOptions, entrypoint } = project;
-    let { compilation } = project;
     // A problem with the options is already reported on tsconfig.json.
-    if (!entrypoint || !compilation) return { extension: ".ts", text: "export {};\n" };
+    if (!project.program) return EMPTY_MODULE;
+    const { entrypoint, renderOptions } = project.program;
+    let { compilation } = project.program;
 
     let path = compilation.locate(fileName);
     if (path === undefined || compilation.textOf(path) !== content) {
@@ -117,6 +80,7 @@ runContentMapper<Options, Project>({
     }
     if (path === undefined) {
       return {
+        ...EMPTY_MODULE,
         diagnostics: [
           {
             code: DiagnosticCode.Unreachable,
@@ -125,8 +89,6 @@ runContentMapper<Options, Project>({
             start: 0,
           },
         ],
-        extension: ".ts",
-        text: "export {};\n",
       };
     }
 
