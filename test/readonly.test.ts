@@ -1,117 +1,17 @@
 import { expect, test } from "vitest";
 import { createFixture, tsconfig } from "./fixture.ts";
-import { renderText } from "./render.ts";
-
-const text = `
-  import "@typespec/http";
-  import "../../../lib/main.tsp";
-  using Http;
-  model Pet { name: string; tags?: string[]; matrix: int32[][]; pair: [string, int32[]]; }
-  model Dog extends Pet { owner: { ids: (string | int32)[] } | null; }
-  model Names is string[];
-  model Open is Record<string[]>;
-  @discriminated union Event { pet: Pet, dog: Dog }
-  model Custom { @TypeScript.tsType("Date[]") dates: string[]; }
-  alias Pets = Pet[];
-  @route("/a") @post op create(@query limit?: int32 = 1, @body pets: Pet[]): Pet[] | null;
-`;
+import { renderFixture } from "./render.ts";
 
 test("makes properties readonly", async () => {
-  expect(await renderText(text, { readonlyProperties: true })).toMatchInlineSnapshot(`
-    "export interface Pet {
-      readonly name: string;
-      readonly tags?: string[];
-      readonly matrix: number[][];
-      readonly pair: [string, number[]];
-    }
-    export interface Dog extends Pet {
-      readonly owner: { readonly ids: (string | number)[] } | null;
-    }
-    export type Names = string[];
-    export interface Open {
-      readonly [key: string]: string[];
-    }
-    export type Event = { readonly kind: "pet"; readonly value: Pet } | { readonly kind: "dog"; readonly value: Dog };
-    export interface Custom {
-      readonly dates: Date[];
-    }
-    export type Pets = Pet[];
-    export interface create {
-      method: "post";
-      path: "/a";
-      pathname: "/a";
-      input: {
-        readonly limit?: number;
-        readonly pets: Pet[];
-      };
-      parsedInput: create["input"] & {
-        readonly limit: number;
-      };
-      output: { readonly status: 200; readonly body: Pet[] | null };
-      error: never;
-    }
-    export type CreateMethod = create["method"];
-    export type CreatePath = create["path"];
-    export type CreatePathname = create["pathname"];
-    export type CreateInput = create["input"];
-    export type CreateParsedInput = create["parsedInput"];
-    export type CreateOutput = create["output"];
-    export type CreateError = create["error"];
-    /** All operations of the program. */
-    export interface Operations {
-      create: create;
-    }
-    "
-  `);
+  await expect(
+    await renderFixture("readonly", "main.tsp", { readonlyProperties: true }),
+  ).toMatchFileSnapshot("fixtures/readonly/properties.output.ts");
 });
 
 test("makes arrays readonly", async () => {
-  expect(await renderText(text, { readonlyArrays: true })).toMatchInlineSnapshot(`
-    "export interface Pet {
-      name: string;
-      tags?: readonly string[];
-      matrix: readonly (readonly number[])[];
-      pair: readonly [string, readonly number[]];
-    }
-    export interface Dog extends Pet {
-      owner: { ids: readonly (string | number)[] } | null;
-    }
-    export type Names = readonly string[];
-    export interface Open {
-      [key: string]: readonly string[];
-    }
-    export type Event = { kind: "pet"; value: Pet } | { kind: "dog"; value: Dog };
-    export interface Custom {
-      dates: Date[];
-    }
-    export type Pets = readonly Pet[];
-    export interface create {
-      method: "post";
-      path: "/a";
-      pathname: "/a";
-      input: {
-        limit?: number;
-        pets: readonly Pet[];
-      };
-      parsedInput: create["input"] & {
-        limit: number;
-      };
-      output: { status: 200; body: readonly Pet[] | null };
-      error: never;
-    }
-    export type CreateMethod = create["method"];
-    export type CreatePath = create["path"];
-    export type CreatePathname = create["pathname"];
-    export type CreateInput = create["input"];
-    export type CreateParsedInput = create["parsedInput"];
-    export type CreateOutput = create["output"];
-    export type CreateError = create["error"];
-    /** All operations of the program. */
-    export interface Operations {
-      create: create;
-    }
-    "
-  `);
+  await expect(
+    await renderFixture("readonly", "main.tsp", { readonlyArrays: true }),
+  ).toMatchFileSnapshot("fixtures/readonly/arrays.output.ts");
 });
 
 test.for(["interface", "type"])("TypeScript rejects changes with %s", async (declarationKind) => {

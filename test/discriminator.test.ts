@@ -1,53 +1,12 @@
 import { expect, test } from "vitest";
 import { createFixture, tsconfig, withoutDetails } from "./fixture.ts";
 import { openProject } from "./lsp.ts";
-import { renderFiles, renderText } from "./render.ts";
+import { renderFixture, renderText } from "./render.ts";
 
 test("a model with @discriminator is a union of the models that extend it", async () => {
-  expect(
-    await renderText(`
-      enum Kind { cat, dog: "Dog" }
-      /** Some animal */
-      @discriminator("kind") model Pet { kind: Kind; name: string; friend?: Pet; }
-      model Cat extends Pet { kind: Kind.cat; meow: int32; }
-      model Furry extends Pet { fur: string; }
-      model Dog extends Furry { kind: Kind.dog; bark: string; }
-      model Puppy extends Dog { age: int32; }
-      model Owner { pets: Pet[]; }
-      @discriminator("kind") model Alone { kind: string; }
-    `),
-  ).toMatchInlineSnapshot(`
-    "export type Kind = "cat" | "Dog";
-    /** Some animal */
-    export interface PetBase {
-      kind: Kind;
-      name: string;
-      friend?: Pet;
-    }
-    /** Some animal */
-    export type Pet = Cat | Dog;
-    export interface Cat extends PetBase {
-      kind: "cat";
-      meow: number;
-    }
-    export interface Furry extends PetBase {
-      fur: string;
-    }
-    export interface Dog extends Furry {
-      kind: "Dog";
-      bark: string;
-    }
-    export interface Puppy extends Dog {
-      age: number;
-    }
-    export interface Owner {
-      pets: Pet[];
-    }
-    export interface Alone {
-      kind: string;
-    }
-    "
-  `);
+  await expect(await renderFixture("discriminator")).toMatchFileSnapshot(
+    "fixtures/discriminator/main.output.ts",
+  );
 });
 
 test("a model in the union can be a union too", async () => {
@@ -125,58 +84,12 @@ test("@tsType takes precedence", async () => {
 });
 
 test("models come from other files and namespaces", async () => {
-  const files = {
-    "dog.tsp": `
-      import "./pet.tsp";
-      namespace Dogs {
-        model Dog extends Pets.Pet { kind: "dog"; }
-        namespace Inner { model Pet { all: Pets.Pet; } }
-      }`,
-    "main.tsp": `import "./pet.tsp"; import "./dog.tsp";`,
-    "pet.tsp": `
-      namespace Pets {
-        @discriminator("kind") model Pet { kind: string; }
-        namespace Cats {
-          model PetBase {}
-          model Pet {}
-          model Cat extends Pets.Pet { kind: "cat"; friend: Pets.Pet; }
-        }
-      }`,
-  };
-  expect(await renderFiles(files, "pet.tsp")).toMatchInlineSnapshot(`
-    "export namespace Pets {
-      export interface PetBase {
-        kind: string;
-      }
-      export type Pet = Cats.Cat | Dogs.Dog;
-      export namespace Cats {
-        export interface PetBase {
-        }
-        export interface Pet {
-        }
-        export interface Cat extends Pets.PetBase {
-          kind: "cat";
-          friend: Pets.Pet;
-        }
-      }
-    }
-    import type { Dogs } from "./dog.tsp";
-    "
-  `);
-  expect(await renderFiles(files, "dog.tsp")).toMatchInlineSnapshot(`
-    "export namespace Dogs {
-      export interface Dog extends Pets.PetBase {
-        kind: "dog";
-      }
-      export namespace Inner {
-        export interface Pet {
-          all: Pets.Pet;
-        }
-      }
-    }
-    import type { Pets } from "./pet.tsp";
-    "
-  `);
+  await expect(await renderFixture("discriminator-files", "pet.tsp")).toMatchFileSnapshot(
+    "fixtures/discriminator-files/pet.output.ts",
+  );
+  await expect(await renderFixture("discriminator-files", "dog.tsp")).toMatchFileSnapshot(
+    "fixtures/discriminator-files/dog.output.ts",
+  );
 });
 
 test("a namespace can hide both the model and its base", async () => {
