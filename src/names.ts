@@ -72,11 +72,59 @@ const nodeItems = (node: Node, isTypeAlias: (node: AliasStatementNode) => boolea
 
 /** Where a declaration lives inside its generated module, such as `["Admin", "User"]`. */
 export const declarationPath = (node: DeclarationNode | OperationsNode): string[] => {
-  const path = [tsName(node.id.sv)];
+  const path = [declaredName(node)];
   for (let parent: Node | undefined = node.parent; parent; parent = parent.parent) {
-    if (parent.kind === SyntaxKind.NamespaceStatement) path.unshift(tsName(parent.id.sv));
+    if (parent.kind === SyntaxKind.NamespaceStatement) path.unshift(declaredName(parent));
   }
   return path;
+};
+
+type DeclaredNode = DeclarationNode | OperationsNode | AliasStatementNode | NamespaceStatementNode;
+
+const declaredNames = new WeakMap<TypeSpecScriptNode, Map<Node, string>>();
+
+/**
+ * The name of a declaration in its generated module. Different names such as `a-b` and `a_b` can
+ * lead to the same one. Then the one that is written that way keeps it, and others get a `_`.
+ */
+export const declaredName = (node: DeclaredNode): string => {
+  let root: Node = node;
+  while (root.parent) root = root.parent;
+  if (root.kind !== SyntaxKind.TypeSpecScript) return tsName(node.id.sv);
+  const names = declaredNames.get(root) ?? namesIn(fileItems(root, () => true));
+  declaredNames.set(root, names);
+  return names.get(node) ?? tsName(node.id.sv);
+};
+
+/** What to put a suffix such as `Create` after, for a type that belongs to the one of `node`. */
+export const baseText = (node: DeclaredNode): string => {
+  const name = declaredName(node);
+  return name === tsName(node.id.sv) ? node.id.sv : name;
+};
+
+const namesIn = (items: Item[], names = new Map<Node, string>()): Map<Node, string> => {
+  const nodes = items.map((item) => ("items" in item ? item.node : item));
+  const texts = [...new Set(nodes.map(({ id }) => id.sv))];
+  const byText = new Map(texts.filter((text) => tsName(text) === text).map((text) => [text, text]));
+  const used = new Set(byText.keys());
+  for (const text of texts) {
+    if (byText.has(text)) continue;
+    let name = tsName(text);
+    while (used.has(name)) name += "_";
+    used.add(name);
+    byText.set(text, name);
+  }
+  for (const node of nodes) names.set(node, byText.get(node.id.sv)!);
+  // The blocks of a namespace share their names.
+  const blocks = items.filter((item) => "items" in item);
+  for (const text of new Set(blocks.map(({ node }) => node.id.sv))) {
+    const own = blocks.filter(({ node }) => node.id.sv === text);
+    namesIn(
+      own.flatMap((block) => block.items),
+      names,
+    );
+  }
+  return names;
 };
 
 /** The paths of everything that `file` declares, joined with dots. */
@@ -146,7 +194,7 @@ export class ModuleNames {
     const scope = this.#scopes.get(key) ?? new Set();
     this.#scopes.set(key, scope);
     for (const item of items) {
-      const name = tsName(("items" in item ? item.node : item).id.sv);
+      const name = declaredName("items" in item ? item.node : item);
       scope.add(name);
       this.#used.add(name);
       if ("items" in item) this.#declare(item.items, [...path, name]);

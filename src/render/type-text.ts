@@ -3,6 +3,7 @@ import {
   type Enum,
   type EnumMember,
   getDiscriminatedUnion,
+  getDiscriminator,
   getEncode,
   isNeverType,
   type Model,
@@ -19,6 +20,7 @@ import { getTsType } from "../decorators.ts";
 import { baseNameOf, discriminatedModels } from "../discriminator.ts";
 import { httpPartType, isHttpFile, isVisible, type Visibility } from "../http.ts";
 import { filePathOf } from "../location.ts";
+import { patchedFrom } from "../merge-patch.ts";
 import {
   type DeclarationNode,
   declarationPath,
@@ -57,12 +59,19 @@ export interface ObjectShape {
   base?: Model;
 }
 
+/**
+ * How the types are part of a change to something: with all properties `optional`, or as a `merge`
+ * patch, where `null` also removes those that were optional already.
+ */
+type PatchKind = "optional" | "merge";
+
 /** Types as they are with one visibility, in one representation. */
 interface View {
   /** Whether the types are messages in the JSON representation of Protobuf. */
   isProtobuf: boolean;
   /** `undefined` for all properties, no matter their `@visibility`. */
   visibility: Visibility | undefined;
+  patch: PatchKind | undefined;
   /** Types being written out in place, to notice recursion. */
   expanding: Set<Type>;
   /** Names of the aliases for types that contain themselves. */
@@ -90,6 +99,15 @@ export class TypeText {
   readonly #oneofFields = new Map<ModelProperty, UnionVariant>();
   /** Parameters that are a whole request body with the contents of a file. */
   readonly #fileBodies = new Set<ModelProperty>();
+  /** Parameters with a change to something, and those among them that are a property of it. */
+  readonly #patches = new Set<ModelProperty>();
+  readonly #patched = new Set<ModelProperty>();
+  /** Properties that are not in the body of a request, so that a change has to include them. */
+  readonly #metadata = new Set<ModelProperty>();
+  /** Whether the names of the utility types are free, once something needs them. */
+  #hasUtilities: boolean | undefined;
+  /** Name of the type parameter in mapped types, once it is needed. */
+  #key: string | undefined;
   /** How to write the global classes that are used, by their name. */
   readonly #globals = new Map<string, string>();
 
@@ -100,7 +118,7 @@ export class TypeText {
     this.#imports = imports;
     this.propertyModifier = module.options.readonlyProperties ? "readonly " : "";
     this.#arrayModifier = module.options.readonlyArrays ? "readonly " : "";
-    this.#view = this.#viewOf(undefined, false);
+    this.#view = this.#viewOf(undefined, false, undefined);
   }
 
   get visibility(): Visibility | undefined {
@@ -114,6 +132,48 @@ export class TypeText {
   /** Makes the type of `property` the contents of a file, which are not JSON. */
   addFileBody(property: ModelProperty): void {
     this.#fileBodies.add(property);
+  }
+
+  /**
+   * Makes `properties` optional, as well as everything inside of them and inside of the property
+   * that is a whole `body`. This leaves out `metadata`.
+   */
+  addPatch(
+    properties: ModelProperty[],
+    metadata: Iterable<ModelProperty>,
+    body?: ModelProperty,
+  ): void {
+    for (const property of metadata) this.#metadata.add(property);
+    for (const property of properties) this.#patched.add(property);
+    for (const property of body ? [body] : properties) this.#patches.add(property);
+  }
+
+  /** Whether `property` is part of a change, instead of something complete. */
+  isPatched(property: ModelProperty): boolean {
+    return this.#patched.has(property);
+  }
+
+  isOptional(property: ModelProperty): boolean {
+    return property.optional || this.#patched.has(property);
+  }
+
+  /** Whether `Omit`, `Partial` and `Pick` are those of TypeScript. */
+  get hasUtilities(): boolean {
+    this.#hasUtilities ??= ["Omit", "Partial", "Pick"].every(
+      (name) => this.#names.unique(name) === name,
+    );
+    return this.#hasUtilities;
+  }
+
+  /** The property `name` of `owner` with another type, which stays the same property for editors. */
+  changedProperty(
+    owner: string,
+    name: string,
+    text: string,
+    modifier: "" | "?" | "-?" = "",
+  ): string {
+    this.#key ??= this.#names.unique("K");
+    return `{ [${this.#key} in keyof Pick<${owner}, ${name}>]${modifier}: ${text} }`;
   }
 
   /** What `property` has the documentation of. */
@@ -134,12 +194,17 @@ export class TypeText {
     }
   }
 
-  #viewOf(visibility: Visibility | undefined, isProtobuf: boolean): View {
-    const key = `${visibility}/${isProtobuf}`;
+  #viewOf(
+    visibility: Visibility | undefined,
+    isProtobuf: boolean,
+    patch: PatchKind | undefined,
+  ): View {
+    const key = `${visibility}/${isProtobuf}/${patch}`;
     const view = this.#views.get(key) ?? {
       expanding: new Set(),
       hidden: new Map(),
       isProtobuf,
+      patch,
       recursive: new Map(),
       visibility,
     };
@@ -152,9 +217,10 @@ export class TypeText {
     visibility: Visibility | undefined,
     write: () => T,
     isProtobuf = this.#view.isProtobuf,
+    patch?: PatchKind,
   ): T {
     const outer = this.#view;
-    this.#view = this.#viewOf(visibility, isProtobuf);
+    this.#view = this.#viewOf(visibility, isProtobuf, patch);
     try {
       return write();
     } finally {
@@ -169,7 +235,11 @@ export class TypeText {
 
   /** How `type` is written where it is used: by name when it has one, or else in place. */
   text(type: Type, scope: string[]): string {
-    const { visibility } = this.#view;
+    const { patch, visibility } = this.#view;
+    if (patch) {
+      if (this.#hasPatch(type)) return this.definition(type, scope);
+      return this.seenWith(visibility, () => this.text(type, scope));
+    }
     if (visibility !== undefined && !this.#module.visibilities.isAffected(type, visibility)) {
       return this.seenWith(undefined, () => this.text(type, scope));
     }
@@ -177,6 +247,15 @@ export class TypeText {
       visibility === undefined || this.#module.visibilities.variantsOf(type).has(visibility);
     if (hasName && this.#module.isExported(type)) return this.reference(type as NamedType, scope);
     return this.definition(type, scope);
+  }
+
+  /** Whether a change can have only a part of `type`. Arrays are always replaced. */
+  #hasPatch(type: Type): boolean {
+    if (getTsType(this.#program, type) || patchedFrom(this.#program, type)) return false;
+    if (type.kind === "Union") {
+      return [...type.variants.values()].some((variant) => this.#hasPatch(variant.type));
+    }
+    return type.kind === "Model" && !elementType(type);
   }
 
   /** What `type` stands for, ignoring its own name. */
@@ -248,7 +327,12 @@ export class TypeText {
       return text;
     };
     if (expanding.has(type)) {
-      return this.#alias(recursive, type, tsName(type.name || "Anonymous"), () => write([]));
+      return this.#alias(
+        recursive,
+        type,
+        tsName(`${type.name || "Anonymous"}${this.#view.patch ? "Patch" : ""}`),
+        () => write([]),
+      );
     }
     const text = write(scope);
     return recursive.get(type) ?? text;
@@ -257,8 +341,8 @@ export class TypeText {
   #alias<K>(names: Map<K, string>, key: K, base: string, text: () => string): string {
     const name = this.#names.unique(base);
     names.set(key, name);
-    const { isProtobuf, visibility } = this.#view;
-    this.#aliases.push({ name, text: () => this.seenWith(visibility, text, isProtobuf) });
+    const { isProtobuf, patch, visibility } = this.#view;
+    this.#aliases.push({ name, text: () => this.seenWith(visibility, text, isProtobuf, patch) });
     return name;
   }
 
@@ -272,6 +356,10 @@ export class TypeText {
     const element = elementType(model);
     if (element) return `${this.#arrayModifier}${arrayOf(this.text(element, scope))}`;
     const shape = this.objectShape(model, false);
+    const original = patchedFrom(this.#program, model);
+    if (original || this.#view.patch) {
+      return this.#patch(model, (original ?? model) as Model, shape, scope);
+    }
     const members = shape.properties.map((property) =>
       this.member(
         this.propertyName(property),
@@ -282,6 +370,86 @@ export class TypeText {
     if (shape.additional) members.push(this.indexSignature(shape, scope));
     const text = objectOf(members);
     return shape.base ? `${this.baseName(shape.base, scope)} & ${text}` : text;
+  }
+
+  /**
+   * A change to `original`, where `model` is either a copy of it with what can change or the same
+   * model. Based on the original type when that has a name, so that renaming a property reaches both.
+   */
+  #patch(model: Model, original: Model, shape: ObjectShape, scope: string[]): string {
+    const properties = shape.properties.map((property) => {
+      const isCopy = model !== original && model.properties.get(property.name) === property;
+      const change = isCopy
+        ? { isOptional: property.optional, text: this.propertyText(property, scope) }
+        : this.#patchedProperty(property, scope);
+      return { ...change, name: this.propertyName(property) };
+    });
+    const canRefer = !shape.additional && !shape.base && this.#module.isExported(original);
+    if (!canRefer || !this.hasUtilities) {
+      const members = properties.map(({ isOptional, name, text }) =>
+        this.member(name, text, isOptional),
+      );
+      if (shape.additional) members.push(this.indexSignature(shape, scope));
+      const text = objectOf(members);
+      return shape.base ? `${this.baseName(shape.base, scope)} & ${text}` : text;
+    }
+
+    const [all, before] = this.seenWith(undefined, () => {
+      const known = this.objectShape(original, false).properties.map(
+        (property) =>
+          [
+            this.propertyName(property),
+            { isOptional: property.optional, text: this.propertyText(property, scope) },
+          ] as const,
+      );
+      return [this.baseName(original, scope), new Map(known)];
+    });
+    const same: string[] = [];
+    const optional: string[] = [];
+    const changed: string[] = [];
+    let isSame = properties.length === before.size;
+    for (const { isOptional, name, text } of properties) {
+      const known = before.get(name);
+      const key = JSON.stringify(name);
+      if (known?.isOptional !== isOptional || known.text !== text) isSame = false;
+      if (known?.text === text && (isOptional || !known.isOptional)) {
+        (isOptional ? optional : same).push(key);
+      } else {
+        const modifier = isOptional ? "?" : "-?";
+        changed.push(
+          this.changedProperty(all, key, text, known?.isOptional === isOptional ? "" : modifier),
+        );
+      }
+    }
+    if (isSame) return all;
+    const parts = [
+      ...(same.length > 0 ? [`Pick<${all}, ${unionOf(same)}>`] : []),
+      ...(optional.length > 0 ? [`Partial<Pick<${all}, ${unionOf(optional)}>>`] : []),
+      ...changed,
+    ];
+    return parts.length > 0 ? parts.join(" & ") : "{}";
+  }
+
+  /** `property` in a change. A merge patch does not have a copy of the properties of base models. */
+  #patchedProperty(
+    property: ModelProperty,
+    scope: string[],
+  ): { isOptional: boolean; text: string } {
+    const { isProtobuf, patch = "merge", visibility } = this.#view;
+    const text = this.seenWith(
+      visibility,
+      () => this.propertyText(property, scope),
+      isProtobuf,
+      patch,
+    );
+    if (this.#metadata.has(property)) return { isOptional: property.optional, text };
+    if (patch === "optional") return { isOptional: true, text };
+    const discriminator = property.model && getDiscriminator(this.#program, property.model);
+    const isErasable = property.optional || property.defaultValue !== undefined;
+    return {
+      isOptional: discriminator?.propertyName !== property.name,
+      text: isErasable ? unionOf([text, "null"]) : text,
+    };
   }
 
   /** What `model` consists of. With `allowBase`, an exported base model is kept as a name. */
@@ -357,7 +525,7 @@ export class TypeText {
     const values = new Set([this.text(shape.additional!, scope)]);
     for (const property of shape.properties) {
       values.add(this.propertyText(property, scope));
-      if (property.optional) values.add("undefined");
+      if (property.optional || this.#view.patch) values.add("undefined");
     }
     return `${this.propertyModifier}[key: string]: ${values.has("unknown") ? "unknown" : [...values].join(" | ")}`;
   }
@@ -424,6 +592,11 @@ export class TypeText {
 
   /** The type of `property`, including what its own decorators say about it. */
   propertyText(property: ModelProperty, scope: string[]): string {
+    const { isProtobuf, patch, visibility } = this.#view;
+    if (!patch && this.#patches.has(property)) {
+      const write = () => this.propertyText(property, scope);
+      return this.seenWith(visibility, write, isProtobuf, "optional");
+    }
     const tsType = getTsType(this.#program, property);
     if (tsType) return this.#imports.tsType(tsType);
     if (this.#fileBodies.has(property) && !getTsType(this.#program, property.type)) {

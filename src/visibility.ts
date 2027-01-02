@@ -13,7 +13,8 @@ import { getTsType } from "./decorators.ts";
 import { discriminatedModels } from "./discriminator.ts";
 import { httpPartType, isVisible, type Visibility, visibilitySuffix } from "./http.ts";
 import { isProjectFile } from "./location.ts";
-import { declarationPath, declaredPaths, tsName } from "./names.ts";
+import { patchedFrom } from "./merge-patch.ts";
+import { baseText, declarationPath, declaredPaths, tsName } from "./names.ts";
 import { protocolOf } from "./operation.ts";
 import { streamOf } from "./stream.ts";
 
@@ -143,10 +144,10 @@ export class Visibilities {
     if (node?.kind !== SyntaxKind.ModelStatement && node?.kind !== SyntaxKind.UnionStatement) {
       return;
     }
-    if (isTemplateDeclarationOrInstance(type)) return;
+    if (isTemplateDeclarationOrInstance(type) || patchedFrom(this.#program, type)) return;
     const { file } = getSourceLocation(node);
     if (!isProjectFile(this.#program, file)) return;
-    const name = tsName(`${node.id.sv}${visibilitySuffix(visibility)}`);
+    const name = tsName(`${baseText(node)}${visibilitySuffix(visibility)}`);
     const path = [...declarationPath(node).slice(0, -1), name].join(".");
     const declared = this.#declaredIn(normalizePath(file.path));
     // A type that is declared in the `.tsp` file keeps its name.
