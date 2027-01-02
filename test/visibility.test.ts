@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { createFixture, withoutDetails } from "./fixture.ts";
 import { openProject } from "./lsp.ts";
-import { renderFiles, renderText, withoutOperationAliases } from "./render.ts";
+import { renderFiles, renderFixture, renderText, withoutOperationAliases } from "./render.ts";
 
 const pet = `
   import "@typespec/http";
@@ -21,130 +21,15 @@ const relevant = (text: string) =>
     .join("\n");
 
 test("operations only have the properties that are visible", async () => {
-  expect(
-    relevant(
-      await renderText(`${pet}
-        @route("/pets") interface Pets {
-          @post create(@body pet: Pet): { @statusCode _: 201; @body pet: Pet };
-          @get list(): Pet[];
-          @get @route("/{id}") read(@path id: string): Pet;
-          @put replace(...Pet): void;
-          @post @route("/form") upload(@multipartBody body: { pet: HttpPart<Pet> }): void;
-          @patch(#{ implicitOptionality: false }) @route("/{id}") update(@path id: string, @body pet: Pet): void;
-        }
-      `),
-    ),
-  ).toMatchInlineSnapshot(`
-    "export interface Pet {
-      id: string;
-      password?: string;
-      name: string;
-    }
-    export type PetCreate = Omit<Pet, "id">;
-    export type PetRead = Omit<Pet, "password">;
-    export type PetUpdate = Omit<Pet, "id" | "password">;
-    export interface Pets {
-      create: {
-        pathname: "/pets";
-        input: {
-          pet: PetCreate;
-        };
-        output: { status: 201; body: PetRead };
-      };
-      list: {
-        pathname: "/pets";
-        input: {};
-        output: { status: 200; body: PetRead[] };
-      };
-      read: {
-        pathname: \`/pets/\${string}\`;
-        input: {
-          id: string;
-        };
-        output: { status: 200; body: PetRead };
-      };
-      replace: {
-        pathname: "/pets";
-        input: {
-          password?: string;
-          name: string;
-        };
-        output: { status: 204; body: undefined };
-      };
-      upload: {
-        pathname: "/pets/form";
-        input: {
-          body: { pet: PetCreate };
-        };
-        output: { status: 204; body: undefined };
-      };
-      update: {
-        pathname: \`/pets/\${string}\`;
-        input: {
-          id: string;
-          pet: PetUpdate;
-        };
-        output: { status: 204; body: undefined };
-      };
-    }
-    "
-  `);
+  await expect(relevant(await renderFixture("visibility"))).toMatchFileSnapshot(
+    "fixtures/visibility/main.output.ts",
+  );
 });
 
 test("types with affected types inside have a variant too", async () => {
-  expect(
-    relevant(
-      await renderText(`${pet}
-        /** Someone */
-        model Owner { pets?: Pet[]; friend: Owner | null; name: string; }
-        model Company extends Owner { @encodedName("application/json", "tax_id") @visibility(Lifecycle.Create) taxId: string; }
-        model Pets is Pet[];
-        model ByName { ...Record<Pet>; first: Pet; }
-        union Any { Owner, Company, string }
-        model Page<T> { items: T[]; next?: Page<T>; }
-        model Same { name: string; }
-        op read(): { owner: Any; all: Pets; map: ByName; page: Page<Pet>; same: Same };
-      `),
-    ),
-  ).toMatchInlineSnapshot(`
-    "export interface Pet {
-      id: string;
-      password?: string;
-      name: string;
-    }
-    export type PetRead = Omit<Pet, "password">;
-    /** Someone */
-    export interface Owner {
-      pets?: Pet[];
-      friend: Owner | null;
-      name: string;
-    }
-    /** Someone */
-    export type OwnerRead = Omit<Owner, "pets" | "friend"> & { [K in keyof Pick<Owner, "pets">]: PetRead[] } & { [K in keyof Pick<Owner, "friend">]: OwnerRead | null };
-    export interface Company extends Owner {
-      tax_id: string;
-    }
-    export type CompanyRead = Omit<Company, "pets" | "friend" | "tax_id"> & { [K in keyof Pick<Company, "pets">]: PetRead[] } & { [K in keyof Pick<Company, "friend">]: OwnerRead | null };
-    export type Pets = Pet[];
-    export type PetsRead = PetRead[];
-    export interface ByName {
-      first: Pet;
-      [key: string]: Pet;
-    }
-    export type ByNameRead = { first: PetRead; [key: string]: PetRead };
-    export type Any = Owner | Company | string;
-    export type AnyRead = OwnerRead | CompanyRead | string;
-    export interface Same {
-      name: string;
-    }
-    export interface read {
-      pathname: "/";
-      input: {};
-      output: { status: 200; body: { owner: AnyRead; all: PetsRead; map: ByNameRead; page: Page; same: Same } };
-    }
-    type Page = { items: PetRead[]; next?: Page };
-    "
-  `);
+  await expect(relevant(await renderFixture("visibility-nested"))).toMatchFileSnapshot(
+    "fixtures/visibility-nested/main.output.ts",
+  );
 });
 
 test("variants are imported from the file of the type", async () => {

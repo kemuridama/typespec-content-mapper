@@ -37,8 +37,8 @@ export const renderText = (text: string, options?: RenderOptions) =>
   renderFiles({ "main.tsp": text }, "main.tsp", options);
 
 /** Renders `main.tsp`, or the file named by `target`, of a directory in `test/fixtures`. */
-export const renderFixture = (name: string, target = "main.tsp") =>
-  renderDirectory(join(import.meta.dirname, "fixtures", name), target);
+export const renderFixture = (name: string, target = "main.tsp", options?: RenderOptions) =>
+  renderDirectory(join(import.meta.dirname, "fixtures", name), target, options);
 
 /** The lines that match, without their indentation. */
 export const matchingLines = (text: string, pattern: RegExp): string[] =>
