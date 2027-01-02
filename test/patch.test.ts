@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { createFixture } from "./fixture.ts";
-import { LanguageServer } from "./lsp.ts";
-import { renderText } from "./render.ts";
+import { createFixture, withoutDetails } from "./fixture.ts";
+import { openProject } from "./lsp.ts";
+import { matchingLines, renderText } from "./render.ts";
 
 const models = `
   import "@typespec/http";
@@ -16,12 +16,7 @@ const models = `
 `;
 
 /** The type of the parameter `body` of each operation, and the aliases that the module needs. */
-const bodies = (text: string) =>
-  text
-    .split("\n")
-    .filter((line) => /^ +body: [^u]|^type /.test(line))
-    .map((line) => line.trim())
-    .join("\n");
+const bodies = (text: string) => matchingLines(text, /^ +body: [^u]|^type /).join("\n");
 
 test("a merge patch has optional properties, and null for those that can be removed", async () => {
   expect(
@@ -114,15 +109,14 @@ export const removed: UpdateInput["body"] = { name: null };
 
 test("tsc checks a merge patch", async () => {
   const output = await createFixture(project).tsc();
-  expect(output.replaceAll(/^ .*\n?/gm, "")).toMatchInlineSnapshot(`
+  expect(withoutDetails(output)).toMatchInlineSnapshot(`
     "src/index.ts(5,42): error TS2353: Object literal may only specify known properties, and 'id' does not exist in type 'Partial<Pick<Pet, "name">> & { tag?: string | null | undefined; } & { owner?: (Partial<Pick<Owner, "name">> & { phone?: string | null | undefined; }) | undefined; }'.
     src/index.ts(6,47): error TS2322: Type 'null' is not assignable to type 'string | undefined'."
   `);
 });
 
 test("renaming a property reaches a merge patch", async () => {
-  const server = await LanguageServer.start(createFixture(project).dir);
-  for (const file of Object.keys(project)) server.open(file);
+  const server = await openProject(project);
   const files = await server.rename("src/index.ts", '{ |name: "Tama"', "title");
   expect(files["src/main.tsp"]).toContain("title: string;\n    tag");
   expect(files["src/index.ts"]).toContain('{ title: "Tama", tag: null');

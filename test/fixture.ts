@@ -1,10 +1,7 @@
 import { execFile } from "node:child_process";
 import { mkdirSync, symlinkSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { createDirectory, writeFiles } from "./files.ts";
-
-const root = resolve(import.meta.dirname, "..");
-const tsc = join(root, "node_modules/typescript/bin/tsc");
+import { join } from "node:path";
+import { createDirectory, root, tscPath, writeFiles } from "./files.ts";
 
 export interface Fixture {
   dir: string;
@@ -32,7 +29,7 @@ export const createFixture = (files: Record<string, string>): Fixture => {
         const flags = ["--runExternalCode", "--pretty", "false"];
         execFile(
           process.execPath,
-          [tsc, ...args, ...flags],
+          [tscPath, ...args, ...flags],
           { cwd: dir },
           (error, stdout, stderr) => {
             if (error && typeof error.code !== "number") fail(error);
@@ -43,6 +40,9 @@ export const createFixture = (files: Record<string, string>): Fixture => {
     write,
   };
 };
+
+/** Removes the indented lines of the output of `tsc`, which explain the error above them. */
+export const withoutDetails = (output: string): string => output.replaceAll(/^ .*\n?/gm, "");
 
 export const tsconfig = (options: object | undefined, compilerOptions: object = {}): string =>
   JSON.stringify({

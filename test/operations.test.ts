@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { createFixture, tsconfig } from "./fixture.ts";
-import { LanguageServer } from "./lsp.ts";
+import { openProject } from "./lsp.ts";
 import { renderFiles, renderText } from "./render.ts";
 
 test("operations have the type of their input", async () => {
@@ -460,8 +460,7 @@ const editorFiles = {
 };
 
 test("editors find operations and their parameters", async () => {
-  const server = await LanguageServer.start(createFixture(editorFiles).dir);
-  for (const file of Object.keys(editorFiles)) server.open(file);
+  const server = await openProject(editorFiles);
   const definition = (text: string) => server.definition("src/index.ts", text);
   expect(await definition('Pets["|list"]["input"]')).toEqual(["src/main.tsp:3: list"]);
   expect(await definition("input.|limit")).toEqual(["src/main.tsp:3: limit"]);
@@ -675,8 +674,7 @@ test("editors follow the names of the types of operations", async () => {
     `,
     "src/main.tsp": editorFiles["src/main.tsp"],
   };
-  const server = await LanguageServer.start(createFixture(files).dir);
-  for (const file of Object.keys(files)) server.open(file);
+  const server = await openProject(files);
   expect(await server.definition("src/index.ts", "input: |PetsListInput")).toEqual([
     "src/main.tsp:3: list",
   ]);
@@ -812,7 +810,6 @@ test("the pathname has the types of the parameters", async () => {
       ): void;
       @route("/\`\\\${+id}") op escaped(@path id: string): void;
     `,
-    "tsconfig.json": tsconfig({ entrypoint: "src/main.tsp" }),
   });
   const output = await project.tsc();
   expect(output.match(/error .*/g)).toEqual([
@@ -872,7 +869,7 @@ test("the entry point exports all operations together", async () => {
     "
   `);
   expect(await renderFiles(files, "a.tsp")).not.toContain("All operations");
-  const declared = await renderFiles({ "main.tsp": `model Operations {} op ping(): void;` });
+  const declared = await renderText(`model Operations {} op ping(): void;`);
   expect(declared).not.toContain("All operations");
 });
 

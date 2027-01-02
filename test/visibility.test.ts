@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { createFixture } from "./fixture.ts";
-import { LanguageServer } from "./lsp.ts";
-import { renderFiles, renderText } from "./render.ts";
+import { createFixture, withoutDetails } from "./fixture.ts";
+import { openProject } from "./lsp.ts";
+import { renderFiles, renderText, withoutOperationAliases } from "./render.ts";
 
 const pet = `
   import "@typespec/http";
@@ -15,11 +15,10 @@ const pet = `
 
 /** Without the types of operations that are not about visibility. */
 const relevant = (text: string) =>
-  text
+  withoutOperationAliases(text)
     .split("\n")
-    .filter((line) => !/^export type .*\["|^ +(method|path|error|parsedInput): /.test(line))
-    .join("\n")
-    .replace(/\/\*\* All operations[^]*$/, "");
+    .filter((line) => !/^ +(method|path|error|parsedInput): /.test(line))
+    .join("\n");
 
 test("operations only have the properties that are visible", async () => {
   expect(
@@ -143,6 +142,7 @@ test("types with affected types inside have a variant too", async () => {
       input: {};
       output: { status: 200; body: { owner: AnyRead; all: PetsRead; map: ByNameRead; page: Page; same: Same } };
     }
+    type Page = { items: PetRead[]; next?: Page };
     "
   `);
 });
@@ -158,6 +158,7 @@ test("variants are imported from the file of the type", async () => {
       input: {};
       output: { status: 200; body: Admin.PetRead[] };
     }
+    import type { Admin } from "./pet.tsp";
     "
   `);
   expect(await renderFiles(files, "pet.tsp")).toMatchInlineSnapshot(`
@@ -207,6 +208,7 @@ test("a declared type keeps the name of a variant", async () => {
       input: {};
       output: { status: 200; body: { pet: { id: string; name: string }; omit: OmitRead; node: Node$1 } };
     }
+    type Node$1 = { next?: Node$1 };
     "
   `);
 });
@@ -247,15 +249,14 @@ model Pet {
 };
 
 test("tsc checks the visible properties", async () => {
-  expect((await createFixture(project).tsc()).replaceAll(/^ .*\n?/gm, "")).toMatchInlineSnapshot(`
+  expect(withoutDetails(await createFixture(project).tsc())).toMatchInlineSnapshot(`
     "src/index.ts(5,48): error TS2353: Object literal may only specify known properties, and 'id' does not exist in type 'PetCreate'.
     src/index.ts(6,35): error TS2339: Property 'password' does not exist on type 'PetRead'."
   `);
 });
 
 test("renaming a property reaches the variants", async () => {
-  const server = await LanguageServer.start(createFixture(project).dir);
-  for (const file of Object.keys(project)) server.open(file);
+  const server = await openProject(project);
   const files = await server.rename("src/index.ts", "output.body.|owner", "keeper");
   expect(files["src/main.tsp"]).toContain("keeper?: Owner;");
   expect(files["src/index.ts"]).toContain("output.body.keeper?.name");

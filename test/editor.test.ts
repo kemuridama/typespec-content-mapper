@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
-import { createFixture } from "./fixture.ts";
-import { LanguageServer } from "./lsp.ts";
+import { openProject } from "./lsp.ts";
 
 const files = {
   "src/common.tsp": `namespace Shop;
@@ -30,14 +29,8 @@ op read(): Pet;
 `,
 };
 
-const openProject = async () => {
-  const server = await LanguageServer.start(createFixture(files).dir);
-  for (const file of Object.keys(files)) server.open(file);
-  return server;
-};
-
 test("goes to definitions in .tsp files", async () => {
-  const server = await openProject();
+  const server = await openProject(files);
   const definition = (text: string) => server.definition("src/index.ts", text);
   expect(await definition("pet: |Pet")).toEqual(["src/pet.tsp:3: Pet"]);
   expect(await definition("pet.|name")).toEqual(["src/pet.tsp:4: name"]);
@@ -48,7 +41,7 @@ test("goes to definitions in .tsp files", async () => {
 });
 
 test("goes from @tsType to TypeScript", async () => {
-  const server = await openProject();
+  const server = await openProject(files);
   expect(await server.definition("src/common.tsp", `typeof |Kind`)).toEqual([
     "src/lib/kind.ts:1: Kind",
   ]);
@@ -58,12 +51,12 @@ test("goes from @tsType to TypeScript", async () => {
 });
 
 test("shows documentation on hover", async () => {
-  const server = await openProject();
+  const server = await openProject(files);
   expect(await server.hover("src/index.ts", "pet.|name")).toContain("名前 🐈");
 });
 
 test("finds references from a .tsp file", async () => {
-  const server = await openProject();
+  const server = await openProject(files);
   expect(await server.references("src/pet.tsp", "|name: string")).toEqual([
     "src/index.ts:2: name",
     "src/pet.tsp:4: name",
@@ -75,7 +68,7 @@ const replaced = (file: keyof typeof files, from: string, to: string) => ({
 });
 
 test("renames a property in both languages", async () => {
-  const server = await openProject();
+  const server = await openProject(files);
   expect(await server.rename("src/index.ts", "pet.|name", "title")).toEqual({
     ...replaced("src/index.ts", "pet.name", "pet.title"),
     ...replaced("src/pet.tsp", "name: string", "title: string"),
@@ -90,12 +83,12 @@ test("renames a property in both languages", async () => {
 });
 
 test("does not rename a TypeSpec type, whose references are not mapped", async () => {
-  const server = await openProject();
+  const server = await openProject(files);
   expect(await server.rename("src/pet.tsp", "model |Pet", "Animal")).toEqual({});
 });
 
 test("renames a TypeScript type in every @tsType", async () => {
-  const server = await openProject();
+  const server = await openProject(files);
   const kind = await server.rename("src/lib/kind.ts", "const |Kind", "Role");
   expect(kind["src/common.tsp"]).toBe(
     files["src/common.tsp"].replaceAll("typeof Kind", "typeof Role"),
@@ -105,7 +98,7 @@ test("renames a TypeScript type in every @tsType", async () => {
 });
 
 test("applies unsaved changes to a .tsp file", async () => {
-  const server = await openProject();
+  const server = await openProject(files);
   expect(await server.diagnostics("src/index.ts")).toEqual([]);
   server.change("src/pet.tsp", files["src/pet.tsp"].replace("name: string", "title: string"));
   expect(await server.diagnostics("src/index.ts")).toEqual([
@@ -122,7 +115,6 @@ test("goes to the definition of an alias", async () => {
     "src/index.ts": `import type { PetId } from "./main.tsp"; export const id: PetId = "";`,
     "src/main.tsp": `alias PetId = string;`,
   };
-  const server = await LanguageServer.start(createFixture(aliasFiles).dir);
-  for (const file of Object.keys(aliasFiles)) server.open(file);
+  const server = await openProject(aliasFiles);
   expect(await server.definition("src/index.ts", "id: |PetId")).toEqual(["src/main.tsp:1: PetId"]);
 });

@@ -1,19 +1,15 @@
 import { expect, test } from "vitest";
-import { renderText } from "./render.ts";
+import { renderText, withoutOperationAliases } from "./render.ts";
 
 /** Only the members of operations. */
 const operations = async (text: string) =>
-  (
+  withoutOperationAliases(
     await renderText(`
       import "@typespec/graphql";
       using GraphQL;
       ${text}
-    `)
-  )
-    .replace(/\/\*\* All operations[^]*$/, "")
-    .split("\n")
-    .filter((line) => !/^export type .*\["/.test(line))
-    .join("\n");
+    `),
+  );
 
 test("operations have a kind and the type of the field", async () => {
   expect(
@@ -154,8 +150,7 @@ test("GraphQL operations have no route in programs that also use HTTP", async ()
     @TypeSpec.GraphQL.query op user(id: string): string;
     @TypeSpec.Http.route("/ping") op ping(): string;
   `);
-  expect(text.replace(/export type [^]*?;\n|\/\*\* All operations[^]*$/g, ""))
-    .toMatchInlineSnapshot(`
+  expect(withoutOperationAliases(text)).toMatchInlineSnapshot(`
     "export interface user {
       kind: "query";
       input: {

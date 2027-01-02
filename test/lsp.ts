@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { onTestFinished } from "vitest";
-
-const tsc = resolve(import.meta.dirname, "../node_modules/typescript/bin/tsc");
+import { tscPath } from "./files.ts";
+import { createFixture } from "./fixture.ts";
 
 interface Position {
   line: number;
@@ -20,7 +20,7 @@ interface Location {
 }
 
 /** Drives the language server of TypeScript the way an editor does. */
-export class LanguageServer {
+class LanguageServer {
   readonly #dir: string;
   readonly #child;
   readonly #pending = new Map<number, (message: any) => void>();
@@ -31,7 +31,7 @@ export class LanguageServer {
 
   private constructor(dir: string) {
     this.#dir = dir;
-    this.#child = spawn(process.execPath, [tsc, "--lsp", "--stdio"], {
+    this.#child = spawn(process.execPath, [tscPath, "--lsp", "--stdio"], {
       cwd: dir,
       stdio: ["pipe", "pipe", "ignore"],
     });
@@ -193,3 +193,10 @@ export class LanguageServer {
     }
   }
 }
+
+/** Creates a project and opens all of its files in an editor. */
+export const openProject = async (files: Record<string, string>): Promise<LanguageServer> => {
+  const server = await LanguageServer.start(createFixture(files).dir);
+  for (const file of Object.keys(files)) server.open(file);
+  return server;
+};

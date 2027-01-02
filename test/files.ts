@@ -1,6 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { onTestFinished } from "vitest";
+
+/** The directory of this package. */
+export const root = resolve(import.meta.dirname, "..");
+export const tscPath = join(root, "node_modules/typescript/bin/tsc");
 
 /** Creates a directory that only exists during the test. It can import what this package can. */
 export const createDirectory = (prefix: string): string => {

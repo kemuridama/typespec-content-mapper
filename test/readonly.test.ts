@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { createFixture, tsconfig } from "./fixture.ts";
-import { renderFiles } from "./render.ts";
+import { renderText } from "./render.ts";
 
 const text = `
   import "@typespec/http";
@@ -17,8 +17,7 @@ const text = `
 `;
 
 test("makes properties readonly", async () => {
-  expect(await renderFiles({ "main.tsp": text }, "main.tsp", { readonlyProperties: true }))
-    .toMatchInlineSnapshot(`
+  expect(await renderText(text, { readonlyProperties: true })).toMatchInlineSnapshot(`
     "export interface Pet {
       readonly name: string;
       readonly tags?: string[];
@@ -67,8 +66,7 @@ test("makes properties readonly", async () => {
 });
 
 test("makes arrays readonly", async () => {
-  expect(await renderFiles({ "main.tsp": text }, "main.tsp", { readonlyArrays: true }))
-    .toMatchInlineSnapshot(`
+  expect(await renderText(text, { readonlyArrays: true })).toMatchInlineSnapshot(`
     "export interface Pet {
       name: string;
       tags?: readonly string[];

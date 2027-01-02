@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, onTestFinished, test } from "vitest";
-import { createDirectory, writeFiles } from "./files.ts";
+import { createDirectory, root, writeFiles } from "./files.ts";
 
-const server = resolve(import.meta.dirname, "../dist/server.js");
+const server = join(root, "dist/server.js");
 
 // TypeScript only waits about 5 seconds for this answer.
 test("answers initialize without loading the TypeSpec compiler", async () => {
