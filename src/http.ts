@@ -39,6 +39,13 @@ export const requestVisibility = (
   { operation, verb }: HttpOperation,
 ): Visibility => http!.resolveRequestVisibility(program, operation, verb) & http!.Visibility.All;
 
+/** Whether `@patch(#{ implicitOptionality: true })` makes the body of `operation` optional. */
+export const hasImplicitOptionality = (
+  program: Program,
+  { operation, verb }: HttpOperation,
+): boolean =>
+  (http!.resolveRequestVisibility(program, operation, verb) & http!.Visibility.Patch) !== 0;
+
 /** The visibility of what servers respond with. */
 export const responseVisibility = (): Visibility => http!.Visibility.Read;
 

@@ -124,6 +124,34 @@ type Received = PetRead; // { id: string; name: string }, in the output of listP
   written out in place.
 - They are always a type alias, whatever [`declarationKind`](/reference/options/#declarationkind) is.
 
+## Merge patches
+
+`MergePatchUpdate<T>` of `@typespec/http` only has the properties to change, so all of them are optional.
+Those that are optional in `T` can also be `null`, which removes them:
+
+```typespec
+model Pet {
+  @visibility(Lifecycle.Read) id: string;
+  name: string;
+  tag?: string;
+  owner: Owner;
+}
+
+@patch op updatePet(@body pet: MergePatchUpdate<Pet>): Pet;
+```
+
+```ts
+import type { UpdatePetInput } from "./api/main.tsp";
+
+const pet: UpdatePetInput["pet"] = { tag: null, owner: { phone: "123" } };
+```
+
+- This also applies to the models inside of it, but not to those in arrays, which are replaced as a whole.
+- A model with `@discriminator` only has its own properties, and not those of the models that extend it.
+- For a name of its own, declare `alias PetPatch = MergePatchUpdate<Pet>;`.
+- With `@patch(#{ implicitOptionality: true })`, which TypeSpec deprecated, everything in the body is
+  optional as well, but not `null`.
+
 ## Streams
 
 Responses that stream their body, such as `SSEStream` of `@typespec/sse` and `JsonlStream` of

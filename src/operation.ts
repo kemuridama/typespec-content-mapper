@@ -3,6 +3,7 @@ import type { HttpOperation } from "@typespec/http";
 import { graphqlKind } from "./graphql.ts";
 import {
   graphqlVisibility,
+  hasImplicitOptionality,
   hasVisibility,
   httpOperation,
   requestVisibility,
@@ -19,6 +20,8 @@ export interface Protocol {
   kind?: string;
   /** The visibility of the parameters, or `undefined` for all properties. */
   input?: Visibility | undefined;
+  /** Whether all properties in the body of the request are optional. */
+  isPatch?: boolean;
   /** The visibility of the result, or `undefined` for all properties. */
   output?: Visibility | undefined;
 }
@@ -35,7 +38,12 @@ export const protocolOf = (program: Program, operation: Operation): Protocol => 
   }
   const http = httpOperation(program, operation);
   if (!http) return {};
-  return { http, input: requestVisibility(program, http), output: responseVisibility() };
+  return {
+    http,
+    input: requestVisibility(program, http),
+    isPatch: hasImplicitOptionality(program, http),
+    output: responseVisibility(),
+  };
 };
 
 /** The members of the type of an operation, in the order they are written. */

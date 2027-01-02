@@ -16,12 +16,12 @@ import { getTsType } from "./decorators.ts";
 import { baseNameOf, discriminatedModels } from "./discriminator.ts";
 import {
   type DeclarationNode,
+  declaredName,
   isOperations,
   type Item,
   type ModuleNames,
   type NamedType,
   type NamespaceBlock,
-  tsName,
 } from "./names.ts";
 import type { RenderOptions } from "./options.ts";
 import { externalMessage, isInPackage } from "./protobuf.ts";
@@ -72,10 +72,6 @@ class Renderer {
   readonly #objects: ObjectWriter;
   readonly #assertions: Assertions;
   readonly #operations: OperationWriter;
-  /** Whether the names of `Omit` and `Pick` are free, once a variant needs them. */
-  #hasUtilities: boolean | undefined;
-  /** Name of the type parameter in variants, once it is needed. */
-  #key: string | undefined;
 
   constructor(module: RenderedModule) {
     this.#module = module;
@@ -108,7 +104,7 @@ class Renderer {
   #declareVariants(items: Item[], scope: string[]): void {
     for (const item of items) {
       if ("items" in item) {
-        this.#declareVariants(item.items, [...scope, tsName(item.node.id.sv)]);
+        this.#declareVariants(item.items, [...scope, declaredName(item.node)]);
       } else {
         const type = this.#program.checker.getTypeForNode(item);
         // An alias has the type that it stands for, which another declaration writes.
@@ -128,9 +124,9 @@ class Renderer {
     for (const item of items) {
       if ("items" in item) {
         this.#output.append(`${indent}export namespace `);
-        this.#output.writeName(item.node.id, tsName(item.node.id.sv), TYPE_NAME_FEATURES);
+        this.#output.writeName(item.node.id, declaredName(item.node), TYPE_NAME_FEATURES);
         this.#output.append(" {\n");
-        this.#writeItems(item.items, [...scope, tsName(item.node.id.sv)]);
+        this.#writeItems(item.items, [...scope, declaredName(item.node)]);
         this.#output.append(`${indent}}\n`);
       } else {
         const write = () => this.#writeItem(item, scope, indent);
@@ -173,7 +169,7 @@ class Renderer {
       this.#writeObjectBody(type, scope, indent);
     } else {
       this.#output.append(`${indent}export type `);
-      this.#output.writeName(node.id, tsName(node.id.sv), TYPE_NAME_FEATURES);
+      this.#output.writeName(node.id, declaredName(node), TYPE_NAME_FEATURES);
       this.#output.write(` = ${this.#types.definition(type, scope)};\n`);
     }
     for (const [visibility, name] of this.#module.visibilities.variantsOf(type)) {
@@ -195,8 +191,7 @@ class Renderer {
     }
     // An index signature has to cover the other properties, and `Omit` would drop those.
     if (additionalType(type)) return this.#types.definition(type, scope);
-    this.#hasUtilities ??= ["Omit", "Pick"].every((name) => this.#names.unique(name) === name);
-    if (!this.#hasUtilities) return this.#types.definition(type, scope);
+    if (!this.#types.hasUtilities) return this.#types.definition(type, scope);
 
     const { visibility } = this.#types;
     const [all, properties] = this.#types.seenWith(undefined, () => [
@@ -213,9 +208,8 @@ class Renderer {
       const name = JSON.stringify(this.#types.propertyName(property));
       omitted.push(name);
       if (!isLeft) continue;
-      this.#key ??= this.#names.unique("K");
       const text = this.#types.propertyText(property, scope);
-      changed.push(` & { [${this.#key} in keyof Pick<${all}, ${name}>]: ${text} }`);
+      changed.push(` & ${this.#types.changedProperty(all, name, text)}`);
     }
     return `Omit<${all}, ${unionOf(omitted)}>${changed.join("")}`;
   }
@@ -248,7 +242,7 @@ class Renderer {
     const docs = node.docs?.flatMap(({ content }) => content.map(({ text }) => text));
     this.#output.writeDoc(docs?.join("\n"), this.#objects.deprecation(node), indent);
     this.#output.append(`${indent}export type `);
-    this.#output.writeName(node.id, tsName(node.id.sv), TYPE_NAME_FEATURES);
+    this.#output.writeName(node.id, declaredName(node), TYPE_NAME_FEATURES);
     this.#output.write(` = ${this.#types.text(type, scope)};\n`);
   }
 }

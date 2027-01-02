@@ -19,6 +19,7 @@ import { isContentType } from "../http.ts";
 import { filePathOf } from "../location.ts";
 import {
   declarationPath,
+  declaredName,
   fileItems,
   isOperations,
   type Item,
@@ -26,7 +27,6 @@ import {
   type OperationsNode,
   pascalCase,
   propertyKey,
-  tsName,
 } from "../names.ts";
 import { operationMembers, protocolOf } from "../operation.ts";
 import { streamOf } from "../stream.ts";
@@ -117,7 +117,7 @@ export class OperationWriter {
   declareAliases(items: Item[], scope: string[]): void {
     for (const item of items) {
       if ("items" in item) {
-        this.declareAliases(item.items, [...scope, tsName(item.node.id.sv)]);
+        this.declareAliases(item.items, [...scope, declaredName(item.node)]);
       } else if (isOperations(item)) {
         const type = this.#program.checker.getTypeForNode(item) as Operation | Interface;
         const aliases = this.#operationsOf(type).flatMap((operation) => {
@@ -200,9 +200,10 @@ export class OperationWriter {
   /** Writes the members of the type of `operation`, which is available as `path`. */
   #writeBody(operation: Operation, path: string, scope: string[], indent: string): void {
     const { parameters } = operation;
-    const { http, input, kind, output } = protocolOf(this.#program, operation);
+    const { http, input, isPatch, kind, output } = protocolOf(this.#program, operation);
     const body = http?.parameters.body;
     if (body?.bodyKind === "file" && body.property) this.#types.addFileBody(body.property);
+    if (http && isPatch) this.#addPatch(http);
 
     if (http) {
       const route =
@@ -221,6 +222,16 @@ export class OperationWriter {
       if (http) this.#writeResponses(http, scope, indent);
       else this.#output.write(`${indent}output: ${this.#result(operation, scope)};\n`);
     });
+  }
+
+  /** Makes the properties in the body of `http` optional. */
+  #addPatch({ operation, parameters: { body, parameters } }: HttpOperation): void {
+    const metadata = new Set(parameters.map(({ param }) => param));
+    // Without a property of its own, the body is everything that is not sent elsewhere.
+    const properties = [...operation.parameters.properties.values()].filter(
+      (property) => !metadata.has(property),
+    );
+    this.#types.addPatch(body?.property ? [] : properties, metadata, body?.property);
   }
 
   /** The paths that requests can have, with the types of the parameters and without a query. */
@@ -296,7 +307,9 @@ export class OperationWriter {
     }
     // Based on the input rather than written out, so that renaming a parameter reaches both.
     this.#output.append(`};\n${indent}parsedInput: ${path}["input"]`);
-    const defaults = properties.filter((p) => p.optional && p.defaultValue);
+    const defaults = properties.filter(
+      (p) => p.optional && p.defaultValue && !this.#types.isPatched(p),
+    );
     if (defaults.length > 0) {
       this.#output.append(" & {\n");
       this.#objects.writeMembers({ properties: defaults }, parameters, scope, `${indent}  `, true);
@@ -402,6 +415,6 @@ const operationPath = (
   type: Operation | Interface,
   operation: Operation,
 ): string => {
-  const name = tsName(node.id.sv);
+  const name = declaredName(node);
   return type.kind === "Operation" ? name : `${name}[${JSON.stringify(operation.name)}]`;
 };

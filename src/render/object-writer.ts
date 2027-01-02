@@ -8,7 +8,7 @@ import {
 } from "@typespec/compiler";
 import { SpanMapFeature } from "ts-content-mapper";
 import { type AliasStatementNode, type Node, SyntaxKind } from "../ast.ts";
-import { type DeclarationNode, type OperationsNode, propertyKey, tsName } from "../names.ts";
+import { type DeclarationNode, declaredName, type OperationsNode, propertyKey } from "../names.ts";
 import type { RenderedModule } from "./module.ts";
 import { type Output, TYPE_NAME_FEATURES } from "./output.ts";
 import type { ObjectShape, TypeText } from "./type-text.ts";
@@ -31,7 +31,7 @@ export class ObjectWriter {
   writeHead(
     node: DeclarationNode | OperationsNode,
     indent: string,
-    name = tsName(node.id.sv),
+    name = declaredName(node),
     features = TYPE_NAME_FEATURES,
   ): void {
     this.#output.append(`${indent}export ${this.#module.options.declarationKind} `);
@@ -58,7 +58,7 @@ export class ObjectWriter {
       this.#output.append(`${indent}${this.#types.propertyModifier}`);
       this.#writePropertyKey(property, model);
       this.#output.write(
-        `${property.optional && !required ? "?" : ""}: ${this.#types.propertyText(property, scope)};\n`,
+        `${this.#types.isOptional(property) && !required ? "?" : ""}: ${this.#types.propertyText(property, scope)};\n`,
       );
     }
     if (shape.additional) {

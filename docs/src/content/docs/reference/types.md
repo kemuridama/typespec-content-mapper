@@ -31,6 +31,11 @@ model, enum, union or property with [`@tsType`](/guides/custom-types/).
 - `@encode` and `@encodedName("application/json", …)` are applied.
 - Each `.tsp` file exports the types that it declares. A `namespace X;` at the top of a file is not
   part of the names.
+- `int64`, `uint64` and `decimal` are a `number`, as in the JSON that most APIs send. `JSON.parse` rounds integers
+  beyond `Number.MAX_SAFE_INTEGER`. If yours can be that large, send them as a string with
+  `@encode(string)`, which makes the type a `string` too.
+- Characters that TypeScript does not allow in a name become `_`, so `` `a-b` `` is `a_b`. If the file also
+  declares `a_b`, that one keeps its name and the other one is `a_b_`.
 - Templates are not exported, and neither is an `alias` of an operation, an interface or a namespace.
 - Where an `alias` is used, the type that it stands for is written instead of its name.
 - Types of libraries such as `@typespec/http` are written out where they are used.

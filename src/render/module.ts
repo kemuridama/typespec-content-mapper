@@ -9,6 +9,7 @@ import {
 import type { PositionEncoding } from "ts-content-mapper";
 import { SyntaxKind } from "../ast.ts";
 import { filePathOf, isProjectFile } from "../location.ts";
+import { patchedFrom } from "../merge-patch.ts";
 import { fileItems, type Item, ModuleNames } from "../names.ts";
 import { type RenderOptions, renderOptionsOf } from "../options.ts";
 import { type Visibilities, visibilitiesOf } from "../visibility.ts";
@@ -76,7 +77,7 @@ export class RenderedModule {
    */
   isExported(type: Type): boolean {
     if (!type.node || !isDeclaration(type.node.kind)) return false;
-    if (isTemplateDeclarationOrInstance(type)) return false;
+    if (isTemplateDeclarationOrInstance(type) || patchedFrom(this.program, type)) return false;
     return this.isProjectFile(getSourceLocation(type.node).file);
   }
 
