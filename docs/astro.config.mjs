@@ -26,7 +26,12 @@ export default defineConfig({
           label: "Guides",
         },
         {
-          items: ["reference/types", "reference/options", "reference/limitations"],
+          items: [
+            "reference/types",
+            "reference/options",
+            "reference/limitations",
+            "reference/versioning",
+          ],
           label: "Reference",
         },
       ],
