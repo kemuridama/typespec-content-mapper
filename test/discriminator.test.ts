@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { createFixture, tsconfig } from "./fixture.ts";
-import { LanguageServer } from "./lsp.ts";
+import { createFixture, tsconfig, withoutDetails } from "./fixture.ts";
+import { openProject } from "./lsp.ts";
 import { renderFiles, renderText } from "./render.ts";
 
 test("a model with @discriminator is a union of the models that extend it", async () => {
@@ -275,7 +275,7 @@ test.each(["interface", "type"])("tsc narrows the union with declarationKind %s"
     ...project,
     "tsconfig.json": tsconfig({ declarationKind: kind, entrypoint: "src/main.tsp" }),
   };
-  expect((await createFixture(files).tsc()).replaceAll(/^ .*\n?/gm, "")).toMatchInlineSnapshot(`
+  expect(withoutDetails(await createFixture(files).tsc())).toMatchInlineSnapshot(`
     "src/index.ts(11,62): error TS2339: Property 'bark' does not exist on type 'Cat'.
     src/index.ts(12,14): error TS2322: Type '{ kind: "dog"; name: string; }' is not assignable to type 'Pet'.
     "
@@ -283,8 +283,7 @@ test.each(["interface", "type"])("tsc narrows the union with declarationKind %s"
 });
 
 test("renaming reaches the model and the properties of all models in the union", async () => {
-  const server = await LanguageServer.start(createFixture(project).dir);
-  for (const file of Object.keys(project)) server.open(file);
+  const server = await openProject(project);
   expect(await server.definition("src/index.ts", "(pet: |Pet")).toEqual(["src/main.tsp:3: Pet"]);
   const files = await server.rename("src/index.ts", "body.|name", "title");
   expect(files["src/main.tsp"]).toContain("title: string; friend");

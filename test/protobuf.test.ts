@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { renderFiles } from "./render.ts";
+import { renderFiles, withoutOperationAliases } from "./render.ts";
 
 const imports = `
   import "@typespec/protobuf";
@@ -9,11 +9,7 @@ const imports = `
 `;
 
 const render = async (text: string, files: Record<string, string> = {}) =>
-  (await renderFiles({ "main.tsp": `${imports}${text}`, ...files }))
-    .replace(/\/\*\* All operations of the program[^]*?\n\}\n/, "")
-    .split("\n")
-    .filter((line) => !/^export type .*\["/.test(line))
-    .join("\n");
+  withoutOperationAliases(await renderFiles({ "main.tsp": `${imports}${text}`, ...files }));
 
 test("messages have their JSON representation", async () => {
   expect(

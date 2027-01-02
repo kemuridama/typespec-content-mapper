@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { createFixture, tsconfig } from "./fixture.ts";
-import { renderFiles } from "./render.ts";
+import { renderText } from "./render.ts";
 
 const options = { declarationKind: "type", entrypoint: "src/main.tsp" };
 
@@ -16,8 +16,7 @@ test("declares models and operations as type aliases", async () => {
     op read(id: string, limit?: int32 = 1): Pet;
     interface Pets { remove(id: string): void; }
   `;
-  expect(await renderFiles({ "main.tsp": text }, "main.tsp", { declarationKind: "type" }))
-    .toMatchInlineSnapshot(`
+  expect(await renderText(text, { declarationKind: "type" })).toMatchInlineSnapshot(`
       "/** A pet. */
       export type Pet = {
         name: string;

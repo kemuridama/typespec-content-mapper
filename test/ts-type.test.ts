@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { expect, test } from "vitest";
+import { root } from "./files.ts";
 import { createFixture, tsconfig } from "./fixture.ts";
 
 const kind = `
@@ -171,7 +172,6 @@ test("reports a wrong type or module at the decorator", async () => {
 
 /** Runs `tsp compile` and returns its diagnostics and their related locations, one per line. */
 const tspCompile = (dir: string, entrypoint = "src/api/main.tsp"): string[] => {
-  const root = resolve(import.meta.dirname, "..");
   const tsp = join(root, "node_modules/@typespec/compiler/cmd/tsp.js");
   const args = [tsp, "compile", entrypoint, "--no-emit", "--pretty=false"];
   const { stdout } = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8" });

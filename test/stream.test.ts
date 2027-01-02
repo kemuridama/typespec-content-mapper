@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { renderFiles } from "./render.ts";
+import { renderText, responseLines } from "./render.ts";
 
 const imports = `
   import "@typespec/events";
@@ -16,11 +16,8 @@ const imports = `
   model Joined { name: string; at: utcDateTime; }
 `;
 
-const outputs = async (text: string, options?: Parameters<typeof renderFiles>[2]) =>
-  (await renderFiles({ "main.tsp": `${imports}${text}` }, "main.tsp", options))
-    .split("\n")
-    .filter((line) => /^ +(output|error): /.test(line))
-    .map((line) => line.trim());
+const outputs = async (text: string, options?: Parameters<typeof renderText>[1]) =>
+  responseLines(await renderText(`${imports}${text}`, options));
 
 test("server-sent events have a name and data", async () => {
   expect(

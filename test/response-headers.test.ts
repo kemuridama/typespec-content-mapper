@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { renderFiles } from "./render.ts";
+import { renderText, responseLines } from "./render.ts";
 
 const source = `
   import "@typespec/http";
@@ -21,14 +21,8 @@ const source = `
   }
 `;
 
-const responses = (text: string) =>
-  text
-    .split("\n")
-    .filter((line) => /^ +(output|error): /.test(line))
-    .map((line) => line.trim());
-
 test("responses have the headers that they declare", async () => {
-  expect(responses(await renderFiles({ "main.tsp": source }))).toMatchInlineSnapshot(`
+  expect(responseLines(await renderText(source))).toMatchInlineSnapshot(`
     [
       "output: { status: 201; body: Pet; headers: { location: string; "x-total"?: number } };",
       "error: { status: 429; body: { message: string }; headers: { "retry-after": number } };",
@@ -43,6 +37,6 @@ test("responses have the headers that they declare", async () => {
 });
 
 test("headers can be read-only", async () => {
-  const text = await renderFiles({ "main.tsp": source }, "main.tsp", { readonlyProperties: true });
+  const text = await renderText(source, { readonlyProperties: true });
   expect(text).toContain(`readonly headers: { readonly "x-id": string }`);
 });
